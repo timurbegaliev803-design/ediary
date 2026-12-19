@@ -191,3 +191,14 @@ button.btn.danger { background: var(--bad); color: #fff; }
 .tg-row .main { flex: 1; min-width: 0; }
 .tg-label { display: block; }
 .tg { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--accent); }
+
+.g0 { background: var(--muted); }
+.period-label { margin: 4px 0 4px; }
+.avgrow { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.avgrow + .avgrow { border-top: 1px solid var(--line); }
+.avgname { flex: 1; min-width: 0; font-weight: 600; }
+.grow { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.grow + .grow { border-top: 1px solid var(--line); }
+.gdate { color: var(--muted); font-size: 13px; width: 46px; flex: none; }
+.gsubj { flex: 1; min-width: 0; }
+.chip.small { min-width: 28px; height: 28px; font-size: 14px; border-radius: 8px; padding: 0 6px; }

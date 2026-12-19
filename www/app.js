@@ -49,7 +49,7 @@
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  var ui = { tab: 'schedule', date: isoDate(0), q: '', viewCls: '', flash: null };
+  var ui = { tab: 'schedule', date: isoDate(0), q: '', viewCls: '', flash: null, gradeFilter: { mode: 'all', date: '' } };
   var lastTab = '';
   (function () {
     var t = isoDate(0), ds = loadedDates();
@@ -268,7 +268,18 @@
     state.grades.forEach(function (g) { (by[g.subject] = by[g.subject] || []).push(g); });
     return by;
   }
+  function gradeMatchesFilter(g, filter, today) {
+    if (!g.date) return filter.mode === 'all';
+    if (filter.mode === 'day') return g.date >= addDays(today, -1);
+    if (filter.mode === '3d') return g.date >= addDays(today, -3);
+    if (filter.mode === 'week') return g.date >= addDays(today, -7);
+    if (filter.mode === 'date') return !!filter.date && g.date === filter.date;
+    return true;
+  }
   function viewGrades(root) {
+    var today = isoDate(0);
+    if (!ui.gradeFilter) ui.gradeFilter = { mode: 'all', date: '' };
+    var filter = ui.gradeFilter;
     var subs = subjectsFor(state.myCls);
     var form = h('form', {
       class: 'card',
@@ -292,10 +303,9 @@
         h('input', { name: 'date', type: 'date', value: isoDate(0) })),
       h('button', { class: 'btn', type: 'submit' }, 'Добавить оценку'));
 
-    var overall = avg(state.grades);
     root.appendChild(h('div', { class: 'card' },
       h('div', { class: 'muted' }, 'Общий средний балл'),
-      h('div', { class: 'big' }, fmtAvg(overall))));
+      h('div', { class: 'big' }, fmtAvg(avg(state.grades)))));
 
     if (state.sgo && state.sgo.token) {
       root.appendChild(h('div', { class: 'card' },
@@ -312,13 +322,76 @@
         ui.gradeFlash ? h('div', { class: 'msg ' + ui.gradeFlash.cls }, ui.gradeFlash.text) : null));
       ui.gradeFlash = null;
     }
+
+    // новые оценки: фильтр по периоду или конкретной дате
+    root.appendChild(h('h2', null, 'Новые оценки'));
+    var periods = [
+      { k: 'all', t: 'Все' }, { k: 'day', t: 'За сутки' },
+      { k: '3d', t: 'За 3 дня' }, { k: 'week', t: 'За неделю' }
+    ];
+    var dateIn = h('input', {
+      type: 'date', value: filter.date || '', 'aria-label': 'Выбрать дату',
+      onchange: function (e) {
+        if (e.target.value) { filter.mode = 'date'; filter.date = e.target.value; render(); }
+      }
+    });
+    root.appendChild(h('div', { class: 'card' },
+      h('div', { class: 'chips2' }, periods.map(function (c) {
+        return h('button', {
+          type: 'button', class: 'pill' + (filter.mode === c.k ? ' on' : ''),
+          onclick: function () { filter.mode = c.k; filter.date = ''; render(); }
+        }, c.t);
+      })),
+      h('div', { class: 'muted period-label' }, 'Или выберите дату:'),
+      dateIn,
+      h('p', { class: 'muted' }, '«За сутки» — оценки за сегодня и вчера.')));
+
+    var filtered = state.grades.filter(function (g) { return gradeMatchesFilter(g, filter, today); });
+    if (filter.mode !== 'all') {
+      var fbox = h('div', { class: 'card' },
+        h('div', { class: 'subjhead' },
+          h('b', null, 'Найдено оценок: ' + filtered.length),
+          h('span', { class: 'avg' }, 'средний ' + fmtAvg(avg(filtered)))));
+      if (!filtered.length) {
+        fbox.appendChild(h('p', { class: 'muted' }, 'За выбранный период оценок нет.'));
+      } else {
+        filtered.slice().sort(function (a, b) {
+          return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
+        }).forEach(function (g) {
+          fbox.appendChild(h('div', { class: 'grow' },
+            h('span', { class: 'gdate' }, fmtDate(g.date)),
+            h('span', { class: 'gsubj' }, g.subject),
+            h('span', { class: 'chip small g' + g.value }, g.value === 0 ? 'Н' : String(g.value))));
+        });
+      }
+      root.appendChild(fbox);
+    }
+
+    // средний балл по каждому предмету
+    var by = gradesBySubject();
+    var names = Object.keys(by).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
+    root.appendChild(h('h2', null, 'Средний балл по предметам'));
+    var avbox = h('div', { class: 'card' });
+    if (!names.length) {
+      avbox.appendChild(h('p', { class: 'muted' }, 'Пока нет оценок.'));
+    } else {
+      names.forEach(function (s) {
+        avbox.appendChild(h('div', { class: 'avgrow' },
+          h('span', { class: 'avgname' }, s),
+          h('span', { class: 'muted' }, 'оценок: ' + by[s].length),
+          h('b', { class: 'avg' }, fmtAvg(avg(by[s])))));
+      });
+    }
+    root.appendChild(avbox);
+
+    root.appendChild(h('h2', null, 'Добавить оценку'));
     root.appendChild(form);
 
-    var by = gradesBySubject();
+    root.appendChild(h('h2', null, 'Все оценки'));
     if (!state.grades.length) {
       root.appendChild(h('p', { class: 'muted' }, 'Оценок пока нет. Добавьте вручную или синхронизируйте со Сетевым Городом.'));
     }
-    Object.keys(by).sort(function (a, b) { return a.localeCompare(b, 'ru'); }).forEach(function (s) {
+    names.forEach(function (s) {
       var list = by[s].slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
       root.appendChild(h('div', { class: 'card' },
         h('div', { class: 'subjhead' }, h('b', null, s), h('span', { class: 'avg' }, fmtAvg(avg(list)))),
