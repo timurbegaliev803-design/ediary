@@ -13,6 +13,16 @@
   var NOTIF_GRADES = 7301;
   var NOTIF_HW = 7302;
   var NOTIF_SCHED = 7303;
+  var NOTIF_LESSON = 7400;
+  var NOTIF_LESSON_MAX = 99;
+  function defaultSettings() {
+    return {
+      hideCircles: false, notifications: false,
+      theme: 'system', widgetTheme: 'app',
+      lessonReminders: false, lessonMinutes: 10,
+      hiddenLessons: []
+    };
+  }
 
   // ---------- данные ----------
   function blank() {
@@ -20,7 +30,7 @@
       myCls: '', lessons: [], bells: DEFAULT_BELLS.slice(),
       grades: [], homework: [], notes: [], library: [], seeded: false, sgo: null,
       seen: { grades: [], hw: [] },
-      settings: { hideCircles: false, notifications: false }
+      settings: defaultSettings()
     };
   }
   function load() {
@@ -28,7 +38,8 @@
       var s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s && typeof s === 'object') {
         var out = Object.assign(blank(), s);
-        out.settings = Object.assign({ hideCircles: false, notifications: false }, s.settings || {});
+        out.settings = Object.assign(defaultSettings(), s.settings || {});
+        if (!Array.isArray(out.settings.hiddenLessons)) out.settings.hiddenLessons = [];
         out.seen = Object.assign({ grades: [], hw: [] }, s.seen || {});
         return out;
       }
@@ -49,7 +60,7 @@
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  var ui = { tab: 'schedule', date: isoDate(0), q: '', viewCls: '', flash: null, gradeFilter: { mode: 'all', date: '' } };
+  var ui = { tab: 'schedule', date: isoDate(0), q: '', viewCls: '', flash: null, showHidden: false, gradeFilter: { mode: 'all', date: '' } };
   var lastTab = '';
   (function () {
     var t = isoDate(0), ds = loadedDates();
@@ -124,17 +135,60 @@
     state.lessons.forEach(function (l) { seen[l.cls] = 1; });
     return Object.keys(seen).sort(clsCmp);
   }
-  var PE_RE = /физ[\s.\-]*ра(?![а-яё])|физкульт|физическ|физ\.?\s*культ/i;
-  function isPE(l) { return PE_RE.test(l.subject); }
-  // другие классы, у которых физра в то же время (тот же день, тот же номер урока)
-  function peBuddies(l, list) {
-    var seen = {};
-    list.forEach(function (x) {
-      if (isPE(x) && x.num === l.num && x.cls !== l.cls) seen[x.cls] = 1;
-    });
-    return Object.keys(seen).sort(clsCmp);
-  }
   function bellFor(n) { return state.bells[n - 1] || ''; }
+  function bellRange(n) {
+    var b = bellFor(n).match(/(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/);
+    if (!b) return null;
+    function pad(x) { return x.length < 2 ? '0' + x : x; }
+    return {
+      start: pad(b[1]) + ':' + b[2], end: pad(b[3]) + ':' + b[4],
+      startMin: (+b[1]) * 60 + (+b[2]), endMin: (+b[3]) * 60 + (+b[4])
+    };
+  }
+
+  // ---------- скрытые уроки ----------
+  function lessonKey(l) {
+    return (l.date ? 'd:' + l.date : 'w:' + l.day) + '|' + l.cls + '|' + l.num + '|' + l.subject;
+  }
+  function isLessonHidden(l) {
+    return (state.settings.hiddenLessons || []).indexOf(lessonKey(l)) >= 0;
+  }
+  function hideLesson(l) {
+    var k = lessonKey(l);
+    if (state.settings.hiddenLessons.indexOf(k) < 0) state.settings.hiddenLessons.push(k);
+    save(); scheduleNotifications(); render();
+  }
+  function unhideLesson(l) {
+    var k = lessonKey(l);
+    state.settings.hiddenLessons = state.settings.hiddenLessons.filter(function (x) { return x !== k; });
+    save(); scheduleNotifications(); render();
+  }
+
+  // ---------- тема ----------
+  function systemDark() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function resolveAppTheme() {
+    var t = state.settings.theme || 'system';
+    return t === 'system' ? (systemDark() ? 'dark' : 'light') : t;
+  }
+  // что передать виджету: light | dark | system (system — виджет сам смотрит тему телефона)
+  function widgetThemeMode() {
+    var w = state.settings.widgetTheme || 'app';
+    if (w === 'app') {
+      var t = state.settings.theme || 'system';
+      return (t === 'light' || t === 'dark') ? t : 'system';
+    }
+    return w;
+  }
+  function applyTheme() {
+    var t = state.settings.theme || 'system';
+    var root = document.documentElement;
+    if (t === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', t);
+    var meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.setAttribute('content', t === 'system' ? 'light dark' : t);
+  }
   function isNow(l) {
     var d = new Date();
     if (ui.date !== isoDate(0)) return false;
@@ -161,20 +215,36 @@
   }
 
   // ---------- расписание ----------
-  function lessonCard(l, showCls, dayList) {
+  function lessonCard(l, showCls) {
     var parts = [showCls ? l.cls : '', l.teacher, l.room ? 'каб. ' + l.room : ''].filter(Boolean).join(' · ');
-    var pe = null;
-    if (!showCls && isPE(l)) {
-      var b = peBuddies(l, dayList);
-      pe = h('div', { class: 'sub pe' }, b.length ? 'Физра вместе с ' + b.join(', ') : 'Физра без других классов');
+    var side;
+    if (showCls) {
+      side = h('div', { class: 'lesside' }, h('div', { class: 'time' }, bellFor(l.num)));
+    } else {
+      side = h('div', { class: 'lesside' },
+        h('div', { class: 'time' }, bellFor(l.num)),
+        h('button', {
+          type: 'button', class: 'hidebtn', title: 'Скрыть урок из расписания',
+          onclick: function (e) { e.stopPropagation(); hideLesson(l); }
+        }, 'Скрыть'));
     }
     return h('div', { class: 'card lesson' + (isNow(l) ? ' now' : '') },
       h('div', { class: 'num' }, String(l.num)),
       h('div', { class: 'main' },
         h('div', { class: 'subj' }, l.subject),
-        h('div', { class: 'sub' }, parts),
-        pe),
-      h('div', { class: 'time' }, bellFor(l.num)));
+        parts ? h('div', { class: 'sub' }, parts) : null),
+      side);
+  }
+  function hiddenLessonCard(l) {
+    var parts = [l.teacher, l.room ? 'каб. ' + l.room : ''].filter(Boolean).join(' · ');
+    return h('div', { class: 'card lesson hidden' },
+      h('div', { class: 'main' },
+        h('div', { class: 'subj' }, l.num + '. ' + l.subject),
+        parts ? h('div', { class: 'sub' }, parts) : null),
+      h('button', {
+        type: 'button', class: 'restore',
+        onclick: function () { unhideLesson(l); }
+      }, 'Вернуть'));
   }
 
   function viewSchedule(root) {
@@ -201,7 +271,7 @@
     root.appendChild(sel);
     if (cur && cur !== state.myCls) {
       root.appendChild(btn('Сделать ' + cur + ' моим классом', 'ghost', function () {
-        state.myCls = cur; ui.viewCls = ''; save(); render();
+        state.myCls = cur; ui.viewCls = ''; save(); scheduleNotifications(); render();
       }));
     }
     if (!cur) {
@@ -210,7 +280,7 @@
     }
 
     // переключатель дней
-    function setDate(d) { ui.date = d; render(); }
+    function setDate(d) { ui.date = d; ui.showHidden = false; render(); }
     root.appendChild(h('div', { class: 'datebar' },
       h('button', { type: 'button', class: 'arrow', 'aria-label': 'Предыдущий день', onclick: function () { setDate(addDays(ui.date, -1)); } }, '‹'),
       h('div', { class: 'datelabel' }, fmtLong(ui.date) + (ui.date === isoDate(0) ? ' · сегодня' : '')),
@@ -244,16 +314,26 @@
           return [l.cls, l.subject, l.teacher, l.room].join(' ').toLowerCase().indexOf(q) >= 0;
         }).sort(function (a, b) { return a.num - b.num || clsCmp(a.cls, b.cls); });
         if (!list.length) box.appendChild(h('p', { class: 'muted' }, 'Ничего не найдено в этот день.'));
-        list.forEach(function (l) { box.appendChild(lessonCard(l, true, dayList)); });
+        list.forEach(function (l) { box.appendChild(lessonCard(l, true)); });
       } else {
-        list = dayList.filter(function (l) { return l.cls === cur; })
+        var mine = dayList.filter(function (l) { return l.cls === cur; })
           .sort(function (a, b) { return a.num - b.num; });
-        if (!list.length) {
+        var hidden = mine.filter(isLessonHidden);
+        list = mine.filter(function (l) { return !isLessonHidden(l); });
+        if (!list.length && !hidden.length) {
           box.appendChild(h('p', { class: 'muted' }, dayList.length
             ? 'У класса ' + cur + ' в этот день уроков нет.'
             : 'Расписание на этот день не загружено (вкладка «Ещё»).'));
         }
-        list.forEach(function (l) { box.appendChild(lessonCard(l, false, dayList)); });
+        list.forEach(function (l) { box.appendChild(lessonCard(l, false)); });
+        if (hidden.length) {
+          box.appendChild(h('div', { class: 'chips2' },
+            h('button', {
+              type: 'button', class: 'pill' + (ui.showHidden ? ' on' : ''),
+              onclick: function () { ui.showHidden = !ui.showHidden; fill(); }
+            }, (ui.showHidden ? 'Спрятать скрытые' : 'Скрытые уроки') + ': ' + hidden.length)));
+          if (ui.showHidden) hidden.forEach(function (l) { box.appendChild(hiddenLessonCard(l)); });
+        }
       }
     }
 
@@ -538,7 +618,8 @@
   }
   function cancelNotifications() {
     if (!LN) return;
-    var ids = [{ id: NOTIF_GRADES }, { id: NOTIF_HW }, { id: NOTIF_SCHED }];
+    var ids = [{ id: NOTIF_GRADES }, { id: NOTIF_HW }, { id: NOTIF_HW + 100 }, { id: NOTIF_SCHED }];
+    for (var i = 0; i <= NOTIF_LESSON_MAX; i++) ids.push({ id: NOTIF_LESSON + i });
     Promise.resolve().then(function () {
       return LN.cancel({ notifications: ids });
     }).catch(function () { /* пусто */ });
@@ -549,45 +630,95 @@
     while (at <= now) at = new Date(at.getTime() + 86400000);
     return at;
   }
+  function myClassLessons(dayIso) {
+    if (!state.myCls) return [];
+    return lessonsOn(dayIso).filter(function (l) {
+      return l.cls === state.myCls && !isLessonHidden(l);
+    }).sort(function (a, b) { return a.num - b.num; });
+  }
+  function minWord(m) {
+    var n = Math.abs(m) % 100, d = m % 10;
+    if (n > 10 && n < 20) return 'минут';
+    if (d === 1) return 'минуту';
+    if (d >= 2 && d <= 4) return 'минуты';
+    return 'минут';
+  }
+  // напоминания о скором начале урока: на 7 дней вперёд, для своего класса
+  function lessonReminderItems() {
+    var items = [], mins = Math.round(+state.settings.lessonMinutes) || 10;
+    if (mins < 1) mins = 1;
+    if (!state.myCls) return items;
+    var now = new Date();
+    for (var d = 0; d <= 6 && items.length <= NOTIF_LESSON_MAX; d++) {
+      var day = isoDate(d);
+      var list = myClassLessons(day);
+      for (var i = 0; i < list.length && items.length <= NOTIF_LESSON_MAX; i++) {
+        var l = list[i];
+        var b = bellRange(l.num);
+        if (!b) continue;
+        var at = new Date(day + 'T00:00:00');
+        at.setMinutes(b.startMin - mins);
+        if (at <= now) continue;
+        var room = l.room ? ' · каб. ' + l.room : '';
+        var when = 'через ' + mins + ' ' + minWord(mins);
+        items.push({
+          id: NOTIF_LESSON + items.length,
+          title: 'Скоро урок: ' + l.subject,
+          body: l.num + ' урок · ' + b.start + '–' + b.end + room + ' · ' + when,
+          largeBody: l.subject + '\n' + l.num + ' урок, ' + b.start + '–' + b.end + room + '\nНачало ' + when,
+          schedule: { at: at, allowWhileIdle: true },
+          autoCancel: true,
+          extra: { tab: 'schedule' }
+        });
+      }
+    }
+    return items;
+  }
   function scheduleNotifications() {
     if (!LN) return;
     cancelNotifications();
-    if (!state.settings.notifications) return;
+    var needGeneral = state.settings.notifications;
+    var needLesson = state.settings.lessonReminders;
+    if (!needGeneral && !needLesson) return;
     var items = [];
     var today = isoDate(0);
-    var pending = state.homework.filter(function (t) { return !t.done; });
-    var dueSoon = pending.filter(function (t) { return t.due <= addDays(today, 1); });
-    if (dueSoon.length) {
-      var lines = dueSoon.slice(0, 5).map(function (t) {
-        return (t.subject || 'Предмет') + ': ' + String(t.text || '').slice(0, 60);
-      });
-      items.push({
-        id: NOTIF_HW,
-        title: 'Домашнее задание: ' + dueSoon.length,
-        body: lines.join('\n'),
-        largeBody: lines.join('\n'),
-        schedule: { at: nextAt(today, 16, 0), allowWhileIdle: true },
-        autoCancel: true,
-        extra: { tab: 'homework' }
-      });
+    if (needGeneral) {
+      var pending = state.homework.filter(function (t) { return !t.done; });
+      var dueSoon = pending.filter(function (t) { return t.due <= addDays(today, 1); });
+      if (dueSoon.length) {
+        var lines = dueSoon.slice(0, 5).map(function (t) {
+          return (t.subject || 'Предмет') + ': ' + String(t.text || '').slice(0, 60);
+        });
+        items.push({
+          id: NOTIF_HW,
+          title: 'Домашнее задание: ' + dueSoon.length,
+          body: lines.join('\n'),
+          largeBody: lines.join('\n'),
+          schedule: { at: nextAt(today, 16, 0), allowWhileIdle: true },
+          autoCancel: true,
+          extra: { tab: 'homework' }
+        });
+      }
+      var tomorrow = addDays(today, 1);
+      var tl = myClassLessons(tomorrow);
+      if (tl.length) {
+        var text = tl.slice(0, 8).map(function (l) { return l.num + '. ' + l.subject + (l.room ? ' (' + l.room + ')' : ''); }).join('\n');
+        items.push({
+          id: NOTIF_SCHED,
+          title: 'Расписание на завтра — ' + fmtLong(tomorrow),
+          body: text,
+          largeBody: text,
+          schedule: { at: nextAt(today, 19, 0), allowWhileIdle: true },
+          autoCancel: true,
+          extra: { tab: 'schedule' }
+        });
+      }
     }
-    var tomorrow = addDays(today, 1);
-    var tl = lessonsOn(tomorrow).filter(function (l) { return !state.myCls || l.cls === state.myCls; });
-    if (tl.length) {
-      var text = tl.slice(0, 8).map(function (l) { return l.num + '. ' + l.subject + (l.room ? ' (' + l.room + ')' : ''); }).join('\n');
-      items.push({
-        id: NOTIF_SCHED,
-        title: 'Расписание на завтра — ' + fmtLong(tomorrow),
-        body: text,
-        largeBody: text,
-        schedule: { at: nextAt(today, 19, 0), allowWhileIdle: true },
-        autoCancel: true,
-        extra: { tab: 'schedule' }
-      });
-    }
+    if (needLesson) items = items.concat(lessonReminderItems());
     if (items.length) {
       Promise.resolve().then(function () { return LN.schedule({ notifications: items }); }).catch(function () { /* пусто */ });
     }
+    syncWidget();
   }
   // уведомление о новых оценках и новых ДЗ из СГО (сравнение с seen)
   function notifyFresh(grades, hw) {
@@ -627,6 +758,45 @@
     if (items.length) {
       Promise.resolve().then(function () { return LN.schedule({ notifications: items }); }).catch(function () { /* пусто */ });
     }
+  }
+
+  // ---------- виджет на рабочем столе ----------
+  function widgetPlugin() {
+    var C = window.Capacitor;
+    if (!C) return null;
+    if (C.Plugins && C.Plugins.DiaryWidget) return C.Plugins.DiaryWidget;
+    var native = (C.getPlatform && C.getPlatform() !== 'web') || window.androidBridge;
+    if (native && typeof C.registerPlugin === 'function') {
+      try { return C.registerPlugin('DiaryWidget'); } catch (e) { /* нет плагина */ }
+    }
+    return null;
+  }
+  var WB = widgetPlugin();
+  function widgetPayload() {
+    var days = {};
+    for (var d = 0; d <= 6; d++) {
+      var day = isoDate(d);
+      days[day] = myClassLessons(day).map(function (l) {
+        var b = bellRange(l.num) || { start: '', end: '' };
+        return { num: l.num, subject: l.subject, room: l.room || '', start: b.start, end: b.end };
+      });
+    }
+    return {
+      v: 1, updatedAt: Date.now(),
+      theme: widgetThemeMode(),
+      cls: state.myCls || '',
+      days: days
+    };
+  }
+  var widgetTimer = null;
+  function syncWidget() {
+    if (!WB) return;
+    clearTimeout(widgetTimer);
+    widgetTimer = setTimeout(function () {
+      try {
+        Promise.resolve(WB.update({ payload: JSON.stringify(widgetPayload()) })).catch(function () { /* пусто */ });
+      } catch (e) { /* пусто */ }
+    }, 250);
   }
 
   // ---------- Сетевой Город ----------
@@ -973,33 +1143,84 @@
             render();
           });
         } else {
-          state.settings.notifications = false; save(); cancelNotifications();
+          state.settings.notifications = false; save(); scheduleNotifications();
           render();
         }
       }));
     ntf.appendChild(h('p', { class: 'muted' }, 'Включите, чтобы получать напоминания на телефон. При первом включении разрешите уведомления.'));
+
+    var sep = h('div', { class: 'setsep' });
+    ntf.appendChild(sep);
+    ntf.appendChild(toggleRow('Напоминать о начале урока', 'Пуш придёт перед каждым уроком вашего класса',
+      state.settings.lessonReminders, function (e) {
+        var on = e.target.checked;
+        if (on) {
+          requestNotifPermission(function (ok, err) {
+            if (!ok) {
+              state.settings.lessonReminders = false; save();
+              ui.settingsMsg = { cls: 'err', text: err || 'Нет разрешения на уведомления' };
+              render(); return;
+            }
+            state.settings.lessonReminders = true; save();
+            scheduleNotifications();
+            ui.settingsMsg = { cls: 'ok', text: 'Напоминания о начале уроков включены' };
+            render();
+          });
+        } else {
+          state.settings.lessonReminders = false; save(); scheduleNotifications();
+          render();
+        }
+      }));
+    var curMin = +state.settings.lessonMinutes || 10;
+    var minOpts = [5, 10, 15, 20, 30, 45, 60];
+    if (minOpts.indexOf(curMin) < 0) minOpts.push(curMin);
+    minOpts.sort(function (a, b) { return a - b; });
+    ntf.appendChild(h('label', { class: 'setlabel' }, 'За сколько минут предупреждать о начале урока'));
+    ntf.appendChild(h('select', {
+      onchange: function (e) {
+        state.settings.lessonMinutes = Math.max(1, +e.target.value || 10);
+        save(); scheduleNotifications();
+      }
+    }, minOpts.map(function (m) {
+      return h('option', { value: m, selected: m === curMin }, 'За ' + m + ' ' + minWord(m) + ' до урока');
+    })));
+    ntf.appendChild(h('p', { class: 'muted' }, state.myCls
+      ? 'Напоминания считаются по урокам класса ' + state.myCls + ' на неделю вперёд. Скрытые уроки не учитываются.'
+      : 'Сначала выберите свой класс в расписании (кнопка «Сделать … моим классом»).'));
     root.appendChild(ntf);
 
     // Внешний вид
     root.appendChild(h('h2', null, 'Внешний вид'));
+    var themeOpts = [['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в системе']];
+    var curTheme = state.settings.theme || 'system';
+    var wTheme = state.settings.widgetTheme || 'app';
+    var wThemeOpts = [['app', 'Как в приложении'], ['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в системе']];
     root.appendChild(h('div', { class: 'card' },
+      h('b', null, 'Тема приложения'),
+      h('div', { class: 'chips2 theme-pills' }, themeOpts.map(function (o) {
+        return h('button', {
+          type: 'button', class: 'pill' + (curTheme === o[0] ? ' on' : ''),
+          onclick: function () { state.settings.theme = o[0]; save(); render(); }
+        }, o[1]);
+      })),
+      h('p', { class: 'muted' }, 'Оформление дневника: светлое, тёмное или как в телефоне.'),
+      h('div', { class: 'setsep' }),
+      h('label', { class: 'setlabel' }, 'Тема виджета на рабочем столе'),
+      h('select', {
+        onchange: function (e) { state.settings.widgetTheme = e.target.value; save(); syncWidget(); }
+      }, wThemeOpts.map(function (o) {
+        return h('option', { value: o[0], selected: wTheme === o[0] }, o[1]);
+      })),
+      h('p', { class: 'muted' }, 'Виджет в цветах дневника. «Как в приложении» — повторяет выбранную тему дневника.'),
+      h('div', { class: 'setsep' }),
       toggleRow('Скрывать кружки с номерами уроков', 'Убрать значок номера урока в расписании',
         state.settings.hideCircles, function (e) {
           state.settings.hideCircles = e.target.checked; save(); render();
         }),
       h('p', { class: 'muted' }, 'Номера уроков будут видны только текстом в строке времени.')));
-
-    // Мой класс
-    var mySel = h('select', {
-      onchange: function (e) { state.myCls = e.target.value; ui.viewCls = ''; save(); }
-    }, [h('option', { value: '' }, '— не выбран —')].concat(classes().map(function (c) {
-      return h('option', { value: c, selected: c === state.myCls }, c);
-    })));
-    root.appendChild(h('h2', null, 'Мой класс'));
     root.appendChild(h('div', { class: 'card' },
-      classes().length
-        ? [h('p', { class: 'muted' }, 'Это расписание открывается по умолчанию.'), mySel]
-        : h('p', { class: 'muted' }, 'Появится после загрузки расписания.')));
+      h('b', null, 'Виджеты на рабочем столе'),
+      h('p', { class: 'muted' }, 'Добавьте виджет «Дневник» на рабочий стол телефона: вариант в 1 ряд (4×1–5×1) — ближайший урок, и в 2 ряда (4×2–5×2) — все уроки дня по слотам. Данные обновляются из дневника.')));
 
     // Время уроков
     var bellsTa = h('textarea', { rows: '8' });
@@ -1059,7 +1280,9 @@
       b.classList.toggle('active', b.getAttribute('data-tab') === ui.tab);
     });
     document.body.classList.toggle('hide-circles', !!state.settings.hideCircles);
+    applyTheme();
     VIEWS[ui.tab](root);
+    syncWidget();
     root.scrollTop = keepTop;
   }
   Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
@@ -1075,6 +1298,15 @@
   }
   render();
   scheduleNotifications();
+  // следим за сменой системной темы (для темы «как в системе» и виджета)
+  if (window.matchMedia) {
+    try {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onThemeChange = function () { applyTheme(); syncWidget(); };
+      if (mq.addEventListener) mq.addEventListener('change', onThemeChange);
+      else if (mq.addListener) mq.addListener(onThemeChange);
+    } catch (e) { /* пусто */ }
+  }
   // тихая автосинхронизация при открытии приложения
   setTimeout(function () {
     if (!state.sgo || !state.sgo.token) return;

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --bg: #f3f5f9;
   --card: #ffffff;
   --text: #1b2230;
@@ -16,6 +17,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --bg: #12151c;
     --card: #1c212c;
     --text: #e8ecf4;
@@ -24,6 +26,26 @@
     --accent: #5b8cff;
     --accent-text: #0c1220;
   }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f9;
+  --card: #ffffff;
+  --text: #1b2230;
+  --muted: #6b7587;
+  --line: #e3e7ef;
+  --accent: #2f6fed;
+  --accent-text: #ffffff;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12151c;
+  --card: #1c212c;
+  --text: #e8ecf4;
+  --muted: #94a0b5;
+  --line: #2a3140;
+  --accent: #5b8cff;
+  --accent-text: #0c1220;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }
@@ -160,8 +182,6 @@ button.btn.danger { background: var(--bad); color: #fff; }
   border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 14px;
 }
 .pill.on { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
-.pe { color: var(--accent); }
-.pe-row { padding: 4px 0; font-size: 14px; }
 .hw .btn { width: auto; margin: 0; padding: 8px 12px; flex: none; }
 .card > .hw { padding: 8px 0; border-top: 1px solid var(--line); margin-top: 4px; }
 .empty { text-align: center; padding: 40px 10px; }
@@ -202,3 +222,19 @@ button.btn.danger { background: var(--bad); color: #fff; }
 .gdate { color: var(--muted); font-size: 13px; width: 46px; flex: none; }
 .gsubj { flex: 1; min-width: 0; }
 .chip.small { min-width: 28px; height: 28px; font-size: 14px; border-radius: 8px; padding: 0 6px; }
+
+.lesside { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.hidebtn {
+  border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px;
+  padding: 2px 0; margin: 0;
+}
+.hidebtn:active { color: var(--accent); }
+.lesson.hidden { opacity: .55; }
+.lesson .restore {
+  border: 1px solid var(--line); background: var(--card); color: var(--accent);
+  border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; flex: none;
+}
+.setsep { border-top: 1px solid var(--line); margin: 12px 0; }
+.setlabel { display: block; font-size: 14px; color: var(--muted); margin: 0 0 6px; }
+.theme-pills { margin: 8px 0 4px; }
+.card > .chips2 .pill { width: auto; margin: 0; }
