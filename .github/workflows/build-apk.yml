@@ -26,7 +26,18 @@ jobs:
       - name: Create Android project
         run: npx cap add android
 
-      - name: Add notification permissions
+      - name: Install widget sources
+        run: |
+          mkdir -p android/app/src/main/java/com/ediary/app
+          cp native/MainActivity.java native/DiaryWidgetPlugin.java native/DiaryWidgetProvider.java native/DiaryWidgetTallProvider.java android/app/src/main/java/com/ediary/app/
+          mkdir -p android/app/src/main/res/layout android/app/src/main/res/drawable android/app/src/main/res/xml android/app/src/main/res/values
+          cp native/widget_short.xml native/widget_tall.xml android/app/src/main/res/layout/
+          cp native/widget_bg_light.xml native/widget_bg_dark.xml native/widget_slot_light.xml native/widget_slot_dark.xml android/app/src/main/res/drawable/
+          cp native/diary_widget_short_info.xml native/diary_widget_tall_info.xml android/app/src/main/res/xml/
+          cp native/widget_strings.xml android/app/src/main/res/values/
+          echo "widget sources installed"
+
+      - name: Add notification permissions and widget receivers
         run: |
           python3 - <<'PY'
           p = 'android/app/src/main/AndroidManifest.xml'
@@ -34,6 +45,24 @@ jobs:
           add = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n'
           if 'android.permission.POST_NOTIFICATIONS' not in s:
               s = s.replace('<application', add + '    <application', 1)
+          receivers = (
+              '        <receiver android:name="com.ediary.app.DiaryWidgetProvider" android:exported="true" '
+              'android:label="@string/widget_short_label">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
+              '            </intent-filter>\n'
+              '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/diary_widget_short_info" />\n'
+              '        </receiver>\n'
+              '        <receiver android:name="com.ediary.app.DiaryWidgetTallProvider" android:exported="true" '
+              'android:label="@string/widget_tall_label">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
+              '            </intent-filter>\n'
+              '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/diary_widget_tall_info" />\n'
+              '        </receiver>\n'
+          )
+          if 'DiaryWidgetProvider' not in s:
+              s = s.replace('</application>', receivers + '    </application>', 1)
           open(p, 'w', encoding='utf-8').write(s)
           print(s)
           PY
@@ -55,8 +84,8 @@ jobs:
                          "    }\n")
               s = s.replace('android {\n', 'android {\n' + signing, 1)
               s = s.replace('buildTypes {\n', "buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n", 1)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 2', s, count=1)
-          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.1.0"', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 3', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.2.0"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY
 
