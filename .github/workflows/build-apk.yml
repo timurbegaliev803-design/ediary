@@ -38,6 +38,28 @@ jobs:
           print(s)
           PY
 
+      - name: Configure signing and version
+        run: |
+          python3 - <<'PY'
+          import re
+          p = 'android/app/build.gradle'
+          s = open(p, encoding='utf-8').read()
+          if 'ediary-release.keystore' not in s:
+              signing = ("    signingConfigs {\n"
+                         "        debug {\n"
+                         "            storeFile file('../../ediary-release.keystore')\n"
+                         "            storePassword 'ediary12345'\n"
+                         "            keyAlias 'ediary'\n"
+                         "            keyPassword 'ediary12345'\n"
+                         "        }\n"
+                         "    }\n")
+              s = s.replace('android {\n', 'android {\n' + signing, 1)
+              s = s.replace('buildTypes {\n', "buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n", 1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 2', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.1.0"', s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+
       - name: Sync web files
         run: npx cap sync android
 
