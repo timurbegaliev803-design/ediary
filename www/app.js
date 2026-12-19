@@ -6,30 +6,32 @@
     '08:00-08:40', '08:50-09:30', '09:40-10:20', '10:35-11:15', '11:30-12:10',
     '12:25-13:05', '13:15-13:55', '14:05-14:45', '14:55-15:35', '15:45-16:25'
   ];
-  var DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   var TITLES = {
     schedule: 'Расписание', grades: 'Оценки', homework: 'Домашние задания',
     notes: 'Объявления', settings: 'Ещё'
   };
-  var EXAMPLE =
-    'Класс;Урок;Предмет;Кабинет;Учитель\n' +
-    '7Б;1;Разговоры о важном;306;\n' +
-    '7Б;2;Физика;305;\n' +
-    '7Б;3;ИЗО;213;\n' +
-    '7А;1;Разговоры о важном;301;\n' +
-    '7А;2;ИЗО;213;\n';
+  var NOTIF_GRADES = 7301;
+  var NOTIF_HW = 7302;
+  var NOTIF_SCHED = 7303;
 
   // ---------- данные ----------
   function blank() {
     return {
       myCls: '', lessons: [], bells: DEFAULT_BELLS.slice(),
-      grades: [], homework: [], notes: [], library: [], seeded: false, sgo: null
+      grades: [], homework: [], notes: [], library: [], seeded: false, sgo: null,
+      seen: { grades: [], hw: [] },
+      settings: { hideCircles: false, notifications: false }
     };
   }
   function load() {
     try {
       var s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s && typeof s === 'object') return Object.assign(blank(), s);
+      if (s && typeof s === 'object') {
+        var out = Object.assign(blank(), s);
+        out.settings = Object.assign({ hideCircles: false, notifications: false }, s.settings || {});
+        out.seen = Object.assign({ grades: [], hw: [] }, s.seen || {});
+        return out;
+      }
     } catch (e) { /* пусто */ }
     return blank();
   }
@@ -143,14 +145,15 @@
   }
   function avg(list) {
     var s = 0, w = 0;
-    list.forEach(function (g) { s += g.value * g.weight; w += g.weight; });
+    list.forEach(function (g) { s += (g.value || 0) * (g.weight || 1); w += (g.weight || 1); });
     return w ? s / w : null;
   }
   function fmtAvg(x) { return x == null ? '—' : x.toFixed(2).replace('.', ','); }
   function subjectsFor(cls) {
     var seen = {};
     state.lessons.forEach(function (l) { if (l.cls === cls) seen[l.subject] = 1; });
-    state.grades.forEach(function (g) { seen[g.subject] = 1; });
+    state.grades.forEach(function (g) { if (g.subject) seen[g.subject] = 1; });
+    state.homework.forEach(function (t) { if (t.subject) seen[t.subject] = 1; });
     return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
   }
   function datalist(id, items) {
@@ -260,6 +263,11 @@
   }
 
   // ---------- оценки ----------
+  function gradesBySubject() {
+    var by = {};
+    state.grades.forEach(function (g) { (by[g.subject] = by[g.subject] || []).push(g); });
+    return by;
+  }
   function viewGrades(root) {
     var subs = subjectsFor(state.myCls);
     var form = h('form', {
@@ -271,9 +279,9 @@
         if (!subject) return;
         state.grades.push({
           id: uid(), subject: subject, value: +f.value.value,
-          weight: +f.weight.value, date: f.date.value || isoDate(0)
+          weight: +f.weight.value, date: f.date.value || isoDate(0), src: 'manual'
         });
-        save(); render();
+        save(); render(); scheduleNotifications();
       }
     },
       h('input', { name: 'subject', list: 'subs', placeholder: 'Предмет', required: 'required' }),
@@ -288,28 +296,47 @@
     root.appendChild(h('div', { class: 'card' },
       h('div', { class: 'muted' }, 'Общий средний балл'),
       h('div', { class: 'big' }, fmtAvg(overall))));
+
+    if (state.sgo && state.sgo.token) {
+      root.appendChild(h('div', { class: 'card' },
+        h('p', { class: 'muted' }, 'Оценки из Сетевого Города загружаются автоматически при синхронизации. Можно также добавить вручную.'),
+        btn('Синхронизировать оценки', 'ghost', function () {
+          ui.gradeFlash = { cls: '', text: 'Загружаю оценки…' }; render();
+          syncGrades(function (err, n) {
+            ui.gradeFlash = err
+              ? { cls: 'err', text: 'Не удалось загрузить оценки: ' + (err.message || err) }
+              : { cls: 'ok', text: 'Оценки обновлены: ' + n + '.' };
+            render();
+          });
+        }),
+        ui.gradeFlash ? h('div', { class: 'msg ' + ui.gradeFlash.cls }, ui.gradeFlash.text) : null));
+      ui.gradeFlash = null;
+    }
     root.appendChild(form);
 
-    var by = {};
-    state.grades.forEach(function (g) { (by[g.subject] = by[g.subject] || []).push(g); });
+    var by = gradesBySubject();
+    if (!state.grades.length) {
+      root.appendChild(h('p', { class: 'muted' }, 'Оценок пока нет. Добавьте вручную или синхронизируйте со Сетевым Городом.'));
+    }
     Object.keys(by).sort(function (a, b) { return a.localeCompare(b, 'ru'); }).forEach(function (s) {
-      var list = by[s].slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      var list = by[s].slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
       root.appendChild(h('div', { class: 'card' },
         h('div', { class: 'subjhead' }, h('b', null, s), h('span', { class: 'avg' }, fmtAvg(avg(list)))),
         h('div', { class: 'chips' }, list.map(function (g) {
+          var label = g.value === 0 ? 'Н' : String(g.value);
           return h('button', {
             type: 'button', class: 'chip g' + g.value,
-            title: fmtDate(g.date),
+            title: fmtDate(g.date) + (g.src === 'sgo' ? ' · из Сетевого Города' : '') + (g.comment ? ' · ' + g.comment : ''),
             onclick: function () {
-              if (confirm('Удалить оценку ' + g.value + ' (' + s + ', ' + fmtDate(g.date) + ')?')) {
+              if (confirm('Удалить оценку ' + label + ' (' + s + ', ' + fmtDate(g.date) + ')?')) {
                 state.grades = state.grades.filter(function (x) { return x.id !== g.id; });
                 save(); render();
               }
             }
-          }, String(g.value), g.weight > 1 ? h('small', null, '×' + g.weight) : null);
+          }, label, g.weight > 1 ? h('small', null, '×' + g.weight) : null);
         }))));
     });
-    if (!state.grades.length) root.appendChild(h('p', { class: 'muted' }, 'Оценок пока нет. Нажмите на оценку, чтобы удалить её.'));
+    root.appendChild(h('p', { class: 'muted' }, 'Нажмите на оценку, чтобы удалить её. «Н» — отсутствие ученика на уроке.'));
   }
 
   // ---------- домашние задания ----------
@@ -323,9 +350,9 @@
         if (!f.text.value.trim()) return;
         state.homework.push({
           id: uid(), subject: f.subject.value.trim(), text: f.text.value.trim(),
-          due: f.due.value || isoDate(1), done: false
+          due: f.due.value || isoDate(1), date: isoDate(0), done: false, src: 'manual'
         });
-        save(); render();
+        save(); render(); scheduleNotifications();
       }
     },
       h('input', { name: 'subject', list: 'hsubs', placeholder: 'Предмет' }),
@@ -333,6 +360,21 @@
       h('textarea', { name: 'text', rows: '2', placeholder: 'Что задали', required: 'required' }),
       h('input', { name: 'due', type: 'date', value: isoDate(1) }),
       h('button', { class: 'btn', type: 'submit' }, 'Добавить задание')));
+
+    if (state.sgo && state.sgo.token) {
+      root.appendChild(h('div', { class: 'card' },
+        btn('Синхронизировать ДЗ из Сетевого Города', 'ghost', function () {
+          ui.hwFlash = { cls: '', text: 'Загружаю домашние задания…' }; render();
+          syncHomework(function (err, n) {
+            ui.hwFlash = err
+              ? { cls: 'err', text: 'Не удалось загрузить ДЗ: ' + (err.message || err) }
+              : { cls: 'ok', text: 'Домашние задания обновлены: ' + n + '.' };
+            render();
+          });
+        }),
+        ui.hwFlash ? h('div', { class: 'msg ' + ui.hwFlash.cls }, ui.hwFlash.text) : null));
+      ui.hwFlash = null;
+    }
 
     var list = state.homework.slice().sort(function (a, b) {
       return (a.done - b.done) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0);
@@ -343,21 +385,22 @@
       root.appendChild(h('div', { class: 'card hw' + (t.done ? ' done' : '') },
         h('input', {
           type: 'checkbox', checked: t.done ? 'checked' : false,
-          onchange: function (e) { t.done = e.target.checked; save(); render(); }
+          onchange: function (e) { t.done = e.target.checked; save(); render(); scheduleNotifications(); }
         }),
         h('div', { class: 'main' },
-          h('div', null, h('b', null, t.subject || 'Без предмета')),
+          h('div', null, h('b', null, t.subject || 'Без предмета'), t.src === 'sgo' ? h('span', { class: 'tag' }, 'СГО') : null),
           h('div', null, t.text),
-          h('div', { class: 'due' + (over ? ' over' : '') }, 'до ' + fmtDate(t.due) + (over ? ' · просрочено' : ''))),
+          h('div', { class: 'due' + (over ? ' over' : '') },
+            'на ' + fmtDate(t.due) + (t.date && t.date !== t.due ? ' (урок ' + fmtDate(t.date) + ')' : '') + (over ? ' · просрочено' : ''))),
         h('button', {
           type: 'button', class: 'x', 'aria-label': 'Удалить',
           onclick: function () {
             state.homework = state.homework.filter(function (x) { return x.id !== t.id; });
-            save(); render();
+            save(); render(); scheduleNotifications();
           }
         }, '×')));
     });
-    if (!list.length) root.appendChild(h('p', { class: 'muted' }, 'Заданий нет.'));
+    if (!list.length) root.appendChild(h('p', { class: 'muted' }, 'Заданий нет. Добавьте вручную или синхронизируйте со Сетевым Городом.'));
   }
 
   // ---------- объявления ----------
@@ -393,19 +436,127 @@
     if (!state.notes.length) root.appendChild(h('p', { class: 'muted' }, 'Объявлений нет.'));
   }
 
-  // ---------- настройки ----------
-  function readFile(f, cb) {
-    var fr = new FileReader();
-    fr.onload = function () {
-      var t = String(fr.result);
-      if (t.indexOf('\uFFFD') >= 0) {
-        var fr2 = new FileReader();
-        fr2.onload = function () { cb(String(fr2.result)); };
-        fr2.readAsText(f, 'windows-1251');
-      } else cb(t);
-    };
-    fr.readAsText(f, 'utf-8');
+  // ---------- уведомления (локальные пуш-уведомления Android) ----------
+  function notifyPlugin() {
+    var C = window.Capacitor;
+    if (!C) return null;
+    if (C.Plugins && C.Plugins.LocalNotifications) return C.Plugins.LocalNotifications;
+    var native = (C.getPlatform && C.getPlatform() !== 'web') || window.androidBridge || window.webkit;
+    if (native && typeof C.registerPlugin === 'function') {
+      try { return C.registerPlugin('LocalNotifications'); } catch (e) { /* нет плагина */ }
+    }
+    return null;
   }
+  var LN = notifyPlugin();
+  function notifReady() {
+    return !!(state.settings.notifications && LN);
+  }
+  function requestNotifPermission(cb) {
+    if (!LN) { cb(false, 'Уведомления доступны только в приложении на телефоне'); return; }
+    Promise.resolve().then(function () {
+      return LN.checkPermissions();
+    }).then(function (p) {
+      if (p && p.display === 'granted') return p;
+      return LN.requestPermissions();
+    }).then(function (p) {
+      cb(!!(p && p.display === 'granted'),
+        p && p.display === 'granted' ? '' : 'Разрешите уведомления в настройках телефона');
+    }).catch(function (e) { cb(false, e.message || String(e)); });
+  }
+  function cancelNotifications() {
+    if (!LN) return;
+    var ids = [{ id: NOTIF_GRADES }, { id: NOTIF_HW }, { id: NOTIF_SCHED }];
+    Promise.resolve().then(function () {
+      return LN.cancel({ notifications: ids });
+    }).catch(function () { /* пусто */ });
+  }
+  function nextAt(dayIso, hh, mm) {
+    var at = new Date(dayIso + 'T' + (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ':00');
+    var now = new Date();
+    while (at <= now) at = new Date(at.getTime() + 86400000);
+    return at;
+  }
+  function scheduleNotifications() {
+    if (!LN) return;
+    cancelNotifications();
+    if (!state.settings.notifications) return;
+    var items = [];
+    var today = isoDate(0);
+    var pending = state.homework.filter(function (t) { return !t.done; });
+    var dueSoon = pending.filter(function (t) { return t.due <= addDays(today, 1); });
+    if (dueSoon.length) {
+      var lines = dueSoon.slice(0, 5).map(function (t) {
+        return (t.subject || 'Предмет') + ': ' + String(t.text || '').slice(0, 60);
+      });
+      items.push({
+        id: NOTIF_HW,
+        title: 'Домашнее задание: ' + dueSoon.length,
+        body: lines.join('\n'),
+        largeBody: lines.join('\n'),
+        schedule: { at: nextAt(today, 16, 0), allowWhileIdle: true },
+        autoCancel: true,
+        extra: { tab: 'homework' }
+      });
+    }
+    var tomorrow = addDays(today, 1);
+    var tl = lessonsOn(tomorrow).filter(function (l) { return !state.myCls || l.cls === state.myCls; });
+    if (tl.length) {
+      var text = tl.slice(0, 8).map(function (l) { return l.num + '. ' + l.subject + (l.room ? ' (' + l.room + ')' : ''); }).join('\n');
+      items.push({
+        id: NOTIF_SCHED,
+        title: 'Расписание на завтра — ' + fmtLong(tomorrow),
+        body: text,
+        largeBody: text,
+        schedule: { at: nextAt(today, 19, 0), allowWhileIdle: true },
+        autoCancel: true,
+        extra: { tab: 'schedule' }
+      });
+    }
+    if (items.length) {
+      Promise.resolve().then(function () { return LN.schedule({ notifications: items }); }).catch(function () { /* пусто */ });
+    }
+  }
+  // уведомление о новых оценках и новых ДЗ из СГО (сравнение с seen)
+  function notifyFresh(grades, hw) {
+    if (!LN || !state.settings.notifications) return;
+    var items = [];
+    var seenG = state.seen.grades, seenH = state.seen.hw;
+    var newG = grades.filter(function (g) { return seenG.indexOf(g.id) < 0 && g.value > 0; });
+    var newH = hw.filter(function (t) { return seenH.indexOf(t.id) < 0; });
+    if (newG.length) {
+      var gl = newG.slice(0, 6).map(function (g) { return g.subject + ': ' + g.value; }).join('\n');
+      items.push({
+        id: NOTIF_GRADES,
+        title: 'Новые оценки: ' + newG.length,
+        body: gl,
+        largeBody: gl,
+        schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+        autoCancel: true,
+        extra: { tab: 'grades' }
+      });
+      newG.forEach(function (g) { seenG.push(g.id); });
+    }
+    if (newH.length) {
+      var hl = newH.slice(0, 6).map(function (t) { return (t.subject || 'Предмет') + ': ' + String(t.text || '').slice(0, 60); }).join('\n');
+      items.push({
+        id: NOTIF_HW + 100,
+        title: 'Новое домашнее задание: ' + newH.length,
+        body: hl,
+        largeBody: hl,
+        schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+        autoCancel: true,
+        extra: { tab: 'homework' }
+      });
+      newH.forEach(function (t) { seenH.push(t.id); });
+    }
+    state.seen.grades = seenG.slice(-200);
+    state.seen.hw = seenH.slice(-200);
+    if (items.length) {
+      Promise.resolve().then(function () { return LN.schedule({ notifications: items }); }).catch(function () { /* пусто */ });
+    }
+  }
+
+  // ---------- Сетевой Город ----------
   function copyText(text, ta) {
     function fallback() {
       ta.focus(); ta.select();
@@ -416,7 +567,6 @@
     } else fallback();
   }
 
-  // ---------- Сетевой Город ----------
   function mondayOf(iso) {
     var wd = weekdayOf(iso);
     var shift = wd === 0 ? -6 : 1 - wd;
@@ -426,49 +576,178 @@
     var m = String(t || '').match(/(\d{1,2}):(\d{2})/);
     return m ? (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2] : '';
   }
-  function sgoSync(cb) {
+  function sgoWeeks() {
+    var monday = mondayOf(isoDate(0));
+    return [monday, addDays(monday, 7)];
+  }
+  function sgoDiaryWeeks(cb) {
     var s = state.sgo;
     if (!s || !s.token) { cb(new Error('Сначала войдите в Сетевой Город')); return; }
-    var monday = mondayOf(isoDate(0));
-    var weeks = [monday, addDays(monday, 7)];
+    var weeks = sgoWeeks();
     Promise.all(weeks.map(function (ws) {
       return SGO.diary({
         token: s.token, studentId: s.studentId, yearId: s.yearId,
         weekStart: ws, weekEnd: addDays(ws, 6)
       });
-    })).then(function (list) {
-      var dates = {}, lessons = [], bells = {};
-      var cls = s.className || state.myCls || 'Класс';
-      list.forEach(function (res) {
-        (res.weekDays || []).forEach(function (day) {
-          var date = String(day.date || '').slice(0, 10);
-          if (!date) return;
-          dates[date] = 1;
-          (day.lessons || []).forEach(function (l) {
-            if (!l.number || !l.subjectName) return;
-            lessons.push({
-              cls: cls, day: weekdayOf(date), date: date, num: l.number,
-              subject: l.subjectName, room: l.room ? String(l.room) : '', teacher: ''
+    })).then(function (list) { cb(null, list); }).catch(function (e) { cb(e); });
+  }
+  function syncLessonsFrom(list) {
+    var dates = {}, lessons = [], bells = {};
+    var cls = state.sgo.className || state.myCls || 'Класс';
+    list.forEach(function (res) {
+      (res.weekDays || []).forEach(function (day) {
+        var date = String(day.date || '').slice(0, 10);
+        if (!date) return;
+        dates[date] = 1;
+        (day.lessons || []).forEach(function (l) {
+          if (!l.number || !l.subjectName) return;
+          lessons.push({
+            cls: cls, day: weekdayOf(date), date: date, num: l.number,
+            subject: l.subjectName, room: l.room ? String(l.room) : '', teacher: ''
+          });
+          var a = hhmm(l.startTime), b = hhmm(l.endTime);
+          if (a && b) bells[l.number] = a + '-' + b;
+        });
+      });
+    });
+    if (!lessons.length) return 0;
+    state.lessons = state.lessons.filter(function (x) { return !dates[x.date]; }).concat(lessons);
+    Object.keys(bells).forEach(function (n) { state.bells[+n - 1] = bells[n]; });
+    if (classes().indexOf(cls) >= 0) state.myCls = cls;
+    else if (!state.myCls) state.myCls = cls;
+    state.sgo.synced = isoDate(0);
+    return lessons.length;
+  }
+  function stripHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|li|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&laquo;/g, '«').replace(/&raquo;/g, '»')
+      .replace(/&mdash;/g, '—').replace(/&ndash;/g, '–')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'")
+      .replace(/&#(\d+);/g, function (_, n) { try { return String.fromCharCode(+n); } catch (e) { return ''; } })
+      .replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  }
+  function isHomeworkType(a) {
+    var types = (state.sgo && state.sgo.assignmentTypes) || {};
+    var tname = a && a.typeName != null ? String(a.typeName) : '';
+    if (!tname && a && a.typeId != null && types[String(a.typeId)]) tname = types[String(a.typeId)];
+    if (tname) return /домаш|дз|homework|д\/з/i.test(tname);
+    // если типов нет — считаем домашним всё, кроме явно классной работы
+    return true;
+  }
+  function syncGradesFrom(list, firstSync) {
+    var fresh = [], seen = {};
+    if (firstSync == null) firstSync = !state.sgo.synced;
+    list.forEach(function (res) {
+      (res.weekDays || []).forEach(function (day) {
+        var date = String(day.date || '').slice(0, 10);
+        (day.lessons || []).forEach(function (l) {
+          var subj = l.subjectName || l.subject || '';
+          (l.assignments || []).forEach(function (a) {
+            if (!a) return;
+            var m = (a.mark && typeof a.mark === 'object') ? a.mark : null;
+            var raw = m ? m.mark : (typeof a.mark === 'number' || typeof a.mark === 'string' ? a.mark : null);
+            var val = raw == null || raw === '' ? null : (+raw);
+            if (val == null || isNaN(val)) return;
+            var key = 'sgo:' + date + ':' + subj + ':' + (a.id != null ? a.id : (l.number + ':' + a.assignmentName));
+            if (seen[key]) return;
+            seen[key] = 1;
+            var w = m && m.weight != null ? +m.weight : (a.weight != null ? +a.weight : 1);
+            if (!(w > 0)) w = 1;
+            fresh.push({
+              id: key, sgoId: a.id != null ? a.id : null, subject: subj || 'Предмет',
+              value: val, weight: w, date: date,
+              comment: stripHtml(a.assignmentName || ''), src: 'sgo'
             });
-            var a = hhmm(l.startTime), b = hhmm(l.endTime);
-            if (a && b) bells[l.number] = a + '-' + b;
           });
         });
       });
-      if (!lessons.length) { cb(new Error('В Сетевом Городе на эти недели уроков нет')); return; }
-      state.lessons = state.lessons.filter(function (x) { return !dates[x.date]; }).concat(lessons);
-      Object.keys(bells).forEach(function (n) { state.bells[+n - 1] = bells[n]; });
-      if (classes().indexOf(cls) >= 0) state.myCls = cls;
-      else if (!state.myCls) state.myCls = cls;
-      s.synced = isoDate(0);
-      ui.date = isoDate(0);
-      ui.viewCls = '';
-      save();
-      cb(null, lessons.length);
-    }).catch(function (e) { cb(e); });
+    });
+    state.grades = state.grades.filter(function (g) { return g.src !== 'sgo'; }).concat(fresh);
+    if (firstSync) {
+      // при первом входе просто запоминаем всё как уже известное, без шквала уведомлений
+      fresh.forEach(function (g) { if (state.seen.grades.indexOf(g.id) < 0) state.seen.grades.push(g.id); });
+    } else {
+      notifyFresh(fresh, []);
+    }
+    return fresh.length;
   }
+  function syncHomeworkFrom(list, firstSync) {
+    var fresh = [], seen = {};
+    if (firstSync == null) firstSync = !state.sgo.synced;
+    list.forEach(function (res) {
+      (res.weekDays || []).forEach(function (day) {
+        var date = String(day.date || '').slice(0, 10);
+        (day.lessons || []).forEach(function (l) {
+          var subj = l.subjectName || l.subject || '';
+          (l.assignments || []).forEach(function (a) {
+            if (!a) return;
+            var name = stripHtml(a.assignmentName || a.content || a.name || '');
+            if (!name) return;
+            if (!isHomeworkType(a)) return;
+            var m = (a.mark && typeof a.mark === 'object') ? a.mark : null;
+            var due = String(a.dueDate || (m && m.dueDate) || '').slice(0, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) due = date;
+            var key = 'sgo:' + date + ':' + subj + ':' + (a.id != null ? a.id : name);
+            if (seen[key]) return;
+            seen[key] = 1;
+            fresh.push({
+              id: key, sgoId: a.id != null ? a.id : null, subject: subj || 'Предмет',
+              text: name, due: due, date: date, done: false, src: 'sgo'
+            });
+          });
+        });
+      });
+    });
+    var wasDone = {};
+    state.homework.forEach(function (t) { if (t.src === 'sgo' && t.done) wasDone[t.id] = 1; });
+    fresh.forEach(function (t) { if (wasDone[t.id]) t.done = true; });
+    state.homework = state.homework.filter(function (t) { return t.src !== 'sgo'; }).concat(fresh);
+    if (firstSync) {
+      fresh.forEach(function (t) { if (state.seen.hw.indexOf(t.id) < 0) state.seen.hw.push(t.id); });
+    } else {
+      notifyFresh([], fresh);
+    }
+    return fresh.length;
+  }
+  function sgoSync(cb) {
+    sgoSyncAll(function (err, r) { cb(err, r && r.lessons); });
+  }
+  // кнопка «Синхронизировать» в настройках: расписание + оценки + ДЗ
+  function sgoSyncAll(cb) {
+    sgoDiaryWeeks(function (err, list) {
+      if (err) { cb(err); return; }
+      var first = !state.sgo.synced;
+      var nL = syncLessonsFrom(list);
+      var nG = syncGradesFrom(list, first);
+      var nH = syncHomeworkFrom(list, first);
+      state.sgo.synced = isoDate(0);
+      save();
+      scheduleNotifications();
+      cb(null, { lessons: nL, grades: nG, homework: nH });
+    });
+  }
+  function syncGrades(cb) {
+    sgoDiaryWeeks(function (err, list) {
+      if (err) { cb(err); return; }
+      var n = syncGradesFrom(list, !state.sgo.synced);
+      save(); scheduleNotifications();
+      cb(null, n);
+    });
+  }
+  function syncHomework(cb) {
+    sgoDiaryWeeks(function (err, list) {
+      if (err) { cb(err); return; }
+      var n = syncHomeworkFrom(list, !state.sgo.synced);
+      save(); scheduleNotifications();
+      cb(null, n);
+    });
+  }
+
   function sgoSection(root) {
-    root.appendChild(h('h2', null, 'Сетевой Город'));
     var box = h('div', { class: 'card' });
     if (ui.sgoFlash) {
       box.appendChild(h('div', { class: 'msg ' + ui.sgoFlash.cls }, ui.sgoFlash.text));
@@ -482,25 +761,24 @@
       box.appendChild(h('p', { class: 'muted' }, s.synced
         ? 'Последняя синхронизация: ' + fmtDate(s.synced)
         : 'Синхронизация ещё не выполнялась'));
-      box.appendChild(btn('Синхронизировать расписание', '', function () {
-        ui.sgoFlash = { cls: '', text: 'Загружаю расписание…' };
-        render();
-        sgoSync(function (err, n) {
+      box.appendChild(btn('Синхронизировать всё', '', function () {
+        ui.sgoFlash = { cls: '', text: 'Загружаю расписание, оценки и ДЗ…' }; render();
+        sgoSyncAll(function (err, r) {
           ui.sgoFlash = err
             ? { cls: 'err', text: 'Не удалось синхронизировать: ' + (err.message || err) }
-            : { cls: 'ok', text: 'Расписание обновлено: уроков — ' + n + '. Время уроков тоже обновлено.' };
-          render();
+            : { cls: 'ok', text: 'Обновлено: уроков — ' + r.lessons + ', оценок — ' + r.grades + ', заданий — ' + r.homework + '.' };
+          render(); scheduleNotifications();
         });
       }));
       box.appendChild(h('div', { class: 'row' },
         btn('Войти заново', 'ghost', function () { openSgoWindow(); }),
         btn('Выйти', 'ghost', function () {
-          if (!confirm('Отключить Сетевой Город? Сохранённое расписание останется.')) return;
+          if (!confirm('Отключить Сетевой Город? Сохранённые данные останутся.')) return;
           state.sgo = null; save(); render();
         })));
     } else {
       box.appendChild(h('p', { class: 'muted' },
-        'Войдите в Сетевой Город (sgo.cit73.ru), чтобы расписание и время уроков загружались автоматически. Пароль в приложении не сохраняется.'));
+        'Войдите в Сетевой Город (sgo.cit73.ru), чтобы расписание, оценки и ДЗ загружались автоматически. Пароль в приложении не сохраняется.'));
       box.appendChild(btn('Войти в Сетевой Город', '', function () { openSgoWindow(); }));
     }
     root.appendChild(box);
@@ -555,13 +833,13 @@
         state.sgo = info;
         save();
         close();
-        ui.sgoFlash = { cls: 'ok', text: 'Вход выполнен' + (info.studentName ? ': ' + info.studentName : '') + '. Загружаю расписание…' };
+        ui.sgoFlash = { cls: 'ok', text: 'Вход выполнен' + (info.studentName ? ': ' + info.studentName : '') + '. Загружаю данные…' };
         render();
-        sgoSync(function (err, n) {
+        sgoSyncAll(function (err, r) {
           ui.sgoFlash = err
-            ? { cls: 'err', text: 'Вошли, но расписание не загрузилось: ' + (err.message || err) }
-            : { cls: 'ok', text: 'Расписание из Сетевого Города загружено: уроков — ' + n + '.' };
-          render();
+            ? { cls: 'err', text: 'Вошли, но данные не загрузились: ' + (err.message || err) }
+            : { cls: 'ok', text: 'Загружено из Сетевого Города: уроков — ' + r.lessons + ', оценок — ' + r.grades + ', заданий — ' + r.homework + '.' };
+          render(); scheduleNotifications();
         });
       }).catch(function (e) {
         enter.disabled = false;
@@ -584,75 +862,61 @@
     document.body.appendChild(bg);
   }
 
+  // ---------- настройки ----------
+  function toggleRow(label, desc, checked, onchange) {
+    var id = 'tg_' + uid();
+    return h('div', { class: 'row tg-row' },
+      h('div', { class: 'main' },
+        h('label', { for: id, class: 'tg-label' }, h('b', null, label)),
+        desc ? h('div', { class: 'muted' }, desc) : null),
+      h('input', { id: id, type: 'checkbox', class: 'tg', checked: checked ? 'checked' : false, onchange: onchange }));
+  }
   function viewSettings(root) {
+    if (ui.settingsMsg) {
+      root.appendChild(h('div', { class: 'msg ' + ui.settingsMsg.cls }, ui.settingsMsg.text));
+      ui.settingsMsg = null;
+    }
+
+    // Сетевой Город
+    root.appendChild(h('h2', null, 'Сетевой Город'));
     sgoSection(root);
-    // импорт расписания
-    var msg = h('div', { class: 'msg' });
-    var ta = h('textarea', { rows: '6', placeholder: 'Вставьте сюда таблицу расписания или выберите файл…' });
-    var dateIn = h('input', { type: 'date', value: ui.date || isoDate(0), 'aria-label': 'Дата расписания' });
-    var mode = h('select', { 'aria-label': 'Тип расписания' },
-      h('option', { value: 'date' }, 'На эту дату'),
-      h('option', { value: 'weekly' }, 'Постоянное (каждую неделю)'));
 
-    function doImport(text) {
-      var r = Parser.parseSchedule(text);
-      var weekly = mode.value === 'weekly';
-      var date = dateIn.value;
-      var skipped = r.skipped;
-      var lessons = [];
-      r.lessons.forEach(function (l) {
-        if (weekly) {
-          if (l.date) l = Object.assign({}, l, { day: weekdayOf(l.date) });
-          if (!l.day) { skipped++; return; }
-          lessons.push(Object.assign({}, l, { date: '' }));
+    // Уведомления
+    root.appendChild(h('h2', null, 'Уведомления'));
+    var ntf = h('div', { class: 'card' });
+    ntf.appendChild(toggleRow('Пуш-уведомления', 'Напоминания о домашнем задании и расписании на завтра',
+      state.settings.notifications, function (e) {
+        var on = e.target.checked;
+        if (on) {
+          requestNotifPermission(function (ok, err) {
+            if (!ok) {
+              state.settings.notifications = false; save();
+              ui.settingsMsg = { cls: 'err', text: err || 'Нет разрешения на уведомления' };
+              render(); return;
+            }
+            state.settings.notifications = true; save();
+            scheduleNotifications();
+            ui.settingsMsg = { cls: 'ok', text: 'Уведомления включены' };
+            render();
+          });
         } else {
-          var d = l.date || date;
-          if (!d) { skipped++; return; }
-          lessons.push(Object.assign({}, l, { date: d, day: weekdayOf(d) }));
+          state.settings.notifications = false; save(); cancelNotifications();
+          render();
         }
-      });
-      if (!lessons.length) {
-        msg.className = 'msg err';
-        msg.textContent = r.lessons.length
-          ? 'Выберите дату расписания.'
-          : 'Не удалось разобрать расписание. ' + r.errors.join('; ');
-        return;
-      }
-      // заменяем только то, что загружаем: те же даты или те же дни недели
-      var dates = {}, days = {};
-      lessons.forEach(function (l) { if (l.date) dates[l.date] = 1; else days[l.day] = 1; });
-      state.lessons = state.lessons.filter(function (x) {
-        return x.date ? !dates[x.date] : !days[x.day];
-      }).concat(lessons);
-      var first = Object.keys(dates).sort()[0];
-      if (first) ui.date = first;
-      if (classes().indexOf(state.myCls) < 0) state.myCls = '';
-      save();
-      ui.flash = {
-        cls: 'ok',
-        text: 'Загружено уроков: ' + lessons.length + ', классов: ' + classes().length +
-          (first ? ', дата: ' + fmtDate(first) : ', постоянное расписание') +
-          (skipped ? '. Пропущено строк: ' + skipped : '') +
-          (state.myCls ? '' : '. Теперь выберите свой класс выше.')
-      };
-      render();
-    }
-    if (ui.flash) {
-      msg.className = 'msg ' + ui.flash.cls;
-      msg.textContent = ui.flash.text;
-      ui.flash = null;
-    }
+      }));
+    ntf.appendChild(h('p', { class: 'muted' }, 'Включите, чтобы получать напоминания на телефон. При первом включении разрешите уведомления.'));
+    root.appendChild(ntf);
 
-    var file = h('input', {
-      type: 'file', accept: '.csv,.txt,text/csv,text/plain',
-      onchange: function (e) {
-        var f = e.target.files && e.target.files[0];
-        if (!f) return;
-        readFile(f, function (t) { ta.value = t; doImport(t); });
-      }
-    });
+    // Внешний вид
+    root.appendChild(h('h2', null, 'Внешний вид'));
+    root.appendChild(h('div', { class: 'card' },
+      toggleRow('Скрывать кружки с номерами уроков', 'Убрать значок номера урока в расписании',
+        state.settings.hideCircles, function (e) {
+          state.settings.hideCircles = e.target.checked; save(); render();
+        }),
+      h('p', { class: 'muted' }, 'Номера уроков будут видны только текстом в строке времени.')));
 
-    // мой класс
+    // Мой класс
     var mySel = h('select', {
       onchange: function (e) { state.myCls = e.target.value; ui.viewCls = ''; save(); }
     }, [h('option', { value: '' }, '— не выбран —')].concat(classes().map(function (c) {
@@ -664,74 +928,25 @@
         ? [h('p', { class: 'muted' }, 'Это расписание открывается по умолчанию.'), mySel]
         : h('p', { class: 'muted' }, 'Появится после загрузки расписания.')));
 
-    root.appendChild(h('h2', null, 'Расписание школы'));
-    root.appendChild(h('div', { class: 'card' },
-      h('p', { class: 'muted' }, 'Формат: Класс; Урок; Предмет; Кабинет; Учитель (учитель можно пропустить). Подходят файлы CSV и текст, скопированный из таблицы.'),
-      file, ta,
-      h('div', { class: 'row' }, dateIn, mode),
-      h('div', { class: 'row' },
-        btn('Загрузить', '', function () { doImport(ta.value); }),
-        btn('Пример', 'ghost', function () { ta.value = EXAMPLE; })),
-      msg));
-
-    // звонки
+    // Время уроков
     var bellsTa = h('textarea', { rows: '8' });
     bellsTa.value = state.bells.join('\n');
     root.appendChild(h('h2', null, 'Время уроков'));
     root.appendChild(h('div', { class: 'card' },
-      h('p', { class: 'muted' }, 'По одной строке на урок, например 08:30-09:15. Поменяйте под вашу школу.'),
+      h('p', { class: 'muted' }, 'По одной строке на урок, например 08:30-09:15.'),
       bellsTa,
       btn('Сохранить время', '', function () {
         var lines = bellsTa.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
         if (lines.length) { state.bells = lines; save(); alert('Сохранено'); }
       })));
 
-    // сохранённые расписания
-    var libName = h('input', { placeholder: 'Название, например «Зима 2026»' });
-    var libCard = h('div', { class: 'card' },
-      h('p', { class: 'muted' }, 'Текущее расписание хранится на телефоне само. Сохранённые копии нужны, чтобы вернуться к прежнему, если расписание поменяется.'),
-      libName,
-      btn('Сохранить текущее расписание', '', function () {
-        if (!state.lessons.length) { alert('Сначала загрузите расписание.'); return; }
-        var name = libName.value.trim() || ('Расписание от ' + fmtDate(isoDate(0)));
-        state.library.unshift({
-          id: uid(), name: name, date: isoDate(0),
-          lessons: state.lessons.slice(), bells: state.bells.slice()
-        });
-        save(); render();
-      }));
-    state.library.forEach(function (it) {
-      libCard.appendChild(h('div', { class: 'hw' },
-        h('div', { class: 'main' },
-          h('b', null, it.name),
-          h('div', { class: 'due' }, fmtDate(it.date) + ' · уроков: ' + it.lessons.length)),
-        btn('Открыть', 'ghost', function () {
-          if (!confirm('Заменить текущее расписание на «' + it.name + '»?')) return;
-          state.lessons = it.lessons.slice();
-          state.bells = it.bells.slice();
-          if (classes().indexOf(state.myCls) < 0) state.myCls = '';
-          ui.viewCls = '';
-          save(); render();
-        }),
-        h('button', {
-          type: 'button', class: 'x', 'aria-label': 'Удалить',
-          onclick: function () {
-            if (!confirm('Удалить сохранённое расписание «' + it.name + '»?')) return;
-            state.library = state.library.filter(function (x) { return x.id !== it.id; });
-            save(); render();
-          }
-        }, '×')));
-    });
-    root.appendChild(h('h2', null, 'Сохранённые расписания'));
-    root.appendChild(libCard);
-
-    // резервная копия
+    // Резервная копия
     var out = h('textarea', { rows: '3', readonly: 'readonly' });
     out.value = JSON.stringify(state);
     var inp = h('textarea', { rows: '3', placeholder: 'Вставьте сюда копию, чтобы восстановить данные' });
     root.appendChild(h('h2', null, 'Резервная копия'));
     root.appendChild(h('div', { class: 'card' },
-      h('p', { class: 'muted' }, 'Скопируйте текст ниже и сохраните в заметках или отправьте себе в мессенджер.'),
+      h('p', { class: 'muted' }, 'Скопируйте текст и сохраните в заметках или мессенджере.'),
       out,
       btn('Скопировать копию', 'ghost', function () { copyText(out.value, out); }),
       inp,
@@ -745,9 +960,11 @@
         } catch (e) { alert('Это не похоже на резервную копию.'); }
       })));
 
+    // Опасная зона
     root.appendChild(h('h2', null, 'Опасная зона'));
     root.appendChild(btn('Удалить все данные', 'danger', function () {
       if (confirm('Удалить расписание, оценки, ДЗ и объявления?')) {
+        cancelNotifications();
         state = blank(); state.seeded = true; save(); render();
       }
     }));
@@ -768,11 +985,30 @@
     Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === ui.tab);
     });
+    document.body.classList.toggle('hide-circles', !!state.settings.hideCircles);
     VIEWS[ui.tab](root);
     root.scrollTop = keepTop;
   }
   Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
     b.addEventListener('click', function () { go(b.getAttribute('data-tab')); });
   });
+  if (LN && LN.addListener) {
+    try {
+      LN.addListener('localNotificationActionPerformed', function (ev) {
+        var tab = ev && ev.notification && ev.notification.extra && ev.notification.extra.tab;
+        if (tab) go(tab);
+      });
+    } catch (e) { /* пусто */ }
+  }
   render();
+  scheduleNotifications();
+  // тихая автосинхронизация при открытии приложения
+  setTimeout(function () {
+    if (!state.sgo || !state.sgo.token) return;
+    sgoSyncAll(function (err) {
+      if (err) return;
+      var ae = document.activeElement;
+      if (!ae || !/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) render();
+    });
+  }, 1500);
 })();

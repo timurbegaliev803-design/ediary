@@ -197,7 +197,16 @@
         var yd = yr.data || {};
         info.yearId = yd.id || d.yearId || d.currentYearId;
         if (!info.yearId) throw new Error('Не найден текущий учебный год');
-        return info;
+        info.assignmentTypes = {};
+        return request('GET', '/grade/assignment/types?all=false', { headers: { 'at': token } })
+          .then(function (tr) {
+            if (tr.status === 200 && Array.isArray(tr.data)) {
+              tr.data.forEach(function (t) {
+                if (t && t.id != null) info.assignmentTypes[String(t.id)] = String(t.name || '');
+              });
+            }
+            return info;
+          }, function () { return info; });
       });
     });
   }
