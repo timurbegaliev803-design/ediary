@@ -23,7 +23,7 @@
   function blank() {
     return {
       myCls: '', lessons: [], bells: DEFAULT_BELLS.slice(),
-      grades: [], homework: [], notes: [], library: [], seeded: false
+      grades: [], homework: [], notes: [], library: [], seeded: false, sgo: null
     };
   }
   function load() {
@@ -416,7 +416,176 @@
     } else fallback();
   }
 
+  // ---------- Сетевой Город ----------
+  function mondayOf(iso) {
+    var wd = weekdayOf(iso);
+    var shift = wd === 0 ? -6 : 1 - wd;
+    return addDays(iso, shift);
+  }
+  function hhmm(t) {
+    var m = String(t || '').match(/(\d{1,2}):(\d{2})/);
+    return m ? (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2] : '';
+  }
+  function sgoSync(cb) {
+    var s = state.sgo;
+    if (!s || !s.token) { cb(new Error('Сначала войдите в Сетевой Город')); return; }
+    var monday = mondayOf(isoDate(0));
+    var weeks = [monday, addDays(monday, 7)];
+    Promise.all(weeks.map(function (ws) {
+      return SGO.diary({
+        token: s.token, studentId: s.studentId, yearId: s.yearId,
+        weekStart: ws, weekEnd: addDays(ws, 6)
+      });
+    })).then(function (list) {
+      var dates = {}, lessons = [], bells = {};
+      var cls = s.className || state.myCls || 'Класс';
+      list.forEach(function (res) {
+        (res.weekDays || []).forEach(function (day) {
+          var date = String(day.date || '').slice(0, 10);
+          if (!date) return;
+          dates[date] = 1;
+          (day.lessons || []).forEach(function (l) {
+            if (!l.number || !l.subjectName) return;
+            lessons.push({
+              cls: cls, day: weekdayOf(date), date: date, num: l.number,
+              subject: l.subjectName, room: l.room ? String(l.room) : '', teacher: ''
+            });
+            var a = hhmm(l.startTime), b = hhmm(l.endTime);
+            if (a && b) bells[l.number] = a + '-' + b;
+          });
+        });
+      });
+      if (!lessons.length) { cb(new Error('В Сетевом Городе на эти недели уроков нет')); return; }
+      state.lessons = state.lessons.filter(function (x) { return !dates[x.date]; }).concat(lessons);
+      Object.keys(bells).forEach(function (n) { state.bells[+n - 1] = bells[n]; });
+      if (classes().indexOf(cls) >= 0) state.myCls = cls;
+      else if (!state.myCls) state.myCls = cls;
+      s.synced = isoDate(0);
+      ui.date = isoDate(0);
+      ui.viewCls = '';
+      save();
+      cb(null, lessons.length);
+    }).catch(function (e) { cb(e); });
+  }
+  function sgoSection(root) {
+    root.appendChild(h('h2', null, 'Сетевой Город'));
+    var box = h('div', { class: 'card' });
+    if (ui.sgoFlash) {
+      box.appendChild(h('div', { class: 'msg ' + ui.sgoFlash.cls }, ui.sgoFlash.text));
+      ui.sgoFlash = null;
+    }
+    var s = state.sgo;
+    if (s && s.token) {
+      box.appendChild(h('p', null,
+        h('b', null, (s.studentName || 'Ученик') + (s.className ? ', ' + s.className : ''))));
+      if (s.schoolName) box.appendChild(h('p', { class: 'muted' }, s.schoolName));
+      box.appendChild(h('p', { class: 'muted' }, s.synced
+        ? 'Последняя синхронизация: ' + fmtDate(s.synced)
+        : 'Синхронизация ещё не выполнялась'));
+      box.appendChild(btn('Синхронизировать расписание', '', function () {
+        ui.sgoFlash = { cls: '', text: 'Загружаю расписание…' };
+        render();
+        sgoSync(function (err, n) {
+          ui.sgoFlash = err
+            ? { cls: 'err', text: 'Не удалось синхронизировать: ' + (err.message || err) }
+            : { cls: 'ok', text: 'Расписание обновлено: уроков — ' + n + '. Время уроков тоже обновлено.' };
+          render();
+        });
+      }));
+      box.appendChild(h('div', { class: 'row' },
+        btn('Войти заново', 'ghost', function () { openSgoWindow(); }),
+        btn('Выйти', 'ghost', function () {
+          if (!confirm('Отключить Сетевой Город? Сохранённое расписание останется.')) return;
+          state.sgo = null; save(); render();
+        })));
+    } else {
+      box.appendChild(h('p', { class: 'muted' },
+        'Войдите в Сетевой Город (sgo.cit73.ru), чтобы расписание и время уроков загружались автоматически. Пароль в приложении не сохраняется.'));
+      box.appendChild(btn('Войти в Сетевой Город', '', function () { openSgoWindow(); }));
+    }
+    root.appendChild(box);
+  }
+  function openSgoWindow() {
+    var bg = h('div', { class: 'modal-bg' });
+    var school = null;
+    var search = h('input', { type: 'search', placeholder: 'Название школы, например «СШ № 35»' });
+    var results = h('div', { class: 'sgo-results' });
+    var schoolLabel = h('div', { class: 'muted' }, 'Школа не выбрана');
+    var loginIn = h('input', { placeholder: 'Логин Сетевого Города', autocapitalize: 'none', autocomplete: 'username' });
+    var passIn = h('input', { type: 'password', placeholder: 'Пароль', autocomplete: 'current-password' });
+    var status = h('div', { class: 'msg' });
+    var enter = h('button', { type: 'button', class: 'btn' }, 'Войти');
+    function close() { if (bg.parentNode) bg.parentNode.removeChild(bg); }
+    function doSearch() {
+      var q = search.value.trim();
+      if (q.length < 2) {
+        status.className = 'msg err'; status.textContent = 'Введите хотя бы 2 буквы названия школы.';
+        return;
+      }
+      status.className = 'msg'; status.textContent = 'Ищу школу…';
+      results.textContent = '';
+      SGO.searchSchools(q).then(function (list) {
+        status.textContent = list.length ? 'Найдено школ: ' + list.length + '. Выберите свою.' : 'Ничего не найдено.';
+        list.slice(0, 20).forEach(function (sch) {
+          results.appendChild(btn(sch.shortName || sch.name, 'ghost', function () {
+            school = sch;
+            schoolLabel.textContent = 'Школа: ' + (sch.shortName || sch.name);
+          }));
+        });
+      }).catch(function (e) {
+        status.className = 'msg err'; status.textContent = 'Ошибка поиска: ' + (e.message || e);
+      });
+    }
+    enter.addEventListener('click', function () {
+      if (!school) {
+        status.className = 'msg err'; status.textContent = 'Сначала найдите и выберите школу.';
+        return;
+      }
+      var u = loginIn.value.trim(), p = passIn.value;
+      if (!u || !p) {
+        status.className = 'msg err'; status.textContent = 'Введите логин и пароль.';
+        return;
+      }
+      enter.disabled = true;
+      status.className = 'msg'; status.textContent = 'Вход…';
+      SGO.login({ schoolId: school.id, login: u, password: p }).then(function (info) {
+        info.schoolId = school.id;
+        info.schoolName = school.shortName || school.name;
+        info.synced = '';
+        state.sgo = info;
+        save();
+        close();
+        ui.sgoFlash = { cls: 'ok', text: 'Вход выполнен' + (info.studentName ? ': ' + info.studentName : '') + '. Загружаю расписание…' };
+        render();
+        sgoSync(function (err, n) {
+          ui.sgoFlash = err
+            ? { cls: 'err', text: 'Вошли, но расписание не загрузилось: ' + (err.message || err) }
+            : { cls: 'ok', text: 'Расписание из Сетевого Города загружено: уроков — ' + n + '.' };
+          render();
+        });
+      }).catch(function (e) {
+        enter.disabled = false;
+        status.className = 'msg err';
+        status.textContent = (e && e.message) || 'Не удалось войти';
+      });
+    });
+    bg.appendChild(h('div', { class: 'modal' },
+      h('h3', null, 'Вход в Сетевой Город'),
+      h('p', { class: 'muted' }, 'Найдите свою школу и введите логин и пароль от Сетевого Города. Пароль не сохраняется.'),
+      h('div', { class: 'row' }, search, btn('Найти', 'ghost', doSearch)),
+      results,
+      schoolLabel,
+      loginIn,
+      passIn,
+      enter,
+      status,
+      h('button', { type: 'button', class: 'btn ghost', onclick: close }, 'Закрыть')));
+    bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
+    document.body.appendChild(bg);
+  }
+
   function viewSettings(root) {
+    sgoSection(root);
     // импорт расписания
     var msg = h('div', { class: 'msg' });
     var ta = h('textarea', { rows: '6', placeholder: 'Вставьте сюда таблицу расписания или выберите файл…' });

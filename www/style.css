@@ -168,3 +168,16 @@ button.btn.danger { background: var(--bad); color: #fff; }
 .msg { font-size: 14px; margin: 4px 0 10px; }
 .msg.ok { color: var(--ok); }
 .msg.err { color: var(--bad); }
+
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, .5);
+  display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000;
+}
+.modal {
+  background: var(--card); color: var(--text); border: 1px solid var(--line);
+  border-radius: 16px; padding: 16px; width: 100%; max-width: 420px;
+  max-height: 90vh; overflow-y: auto;
+}
+.modal h3 { margin: 0 0 10px; }
+.sgo-results { max-height: 180px; overflow-y: auto; margin: 0 0 8px; }
+.sgo-results .btn { margin: 0 0 6px; font-weight: 500; text-align: left; }
