@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_short_label">Дневник: ближайший урок (в 1 ряд, 4×1–5×1)</string>
+    <string name="widget_tall_label">Дневник: уроки дня (в 2 ряда, 4×2–5×2)</string>
+    <string name="widget_short_desc">Ближайший урок вашего класса и время</string>
+    <string name="widget_tall_desc">Уроки на сегодня или ближайший учебный день</string>
+</resources>
