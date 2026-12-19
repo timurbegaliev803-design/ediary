@@ -60,6 +60,19 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           PY
 
+      - name: Use Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          import re
+          p = 'android/build.gradle'
+          s = open(p, encoding='utf-8').read()
+          s = re.sub(
+              r'^(\s*)mavenCentral\(\)\s*$',
+              r"\1maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n\1mavenCentral()",
+              s, flags=re.M)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+
       - name: Sync web files
         run: npx cap sync android
 
