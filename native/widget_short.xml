@@ -17,13 +17,25 @@
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/w_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:text="СЛЕДУЮЩИЙ УРОК" />
+
+        <TextView
             android:id="@+id/w_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textSize="15sp"
+            android:textSize="16sp"
             android:textStyle="bold"
+            android:layout_marginTop="1dp"
             android:text="Урок" />
 
         <TextView
@@ -32,8 +44,8 @@
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textSize="12sp"
-            android:layout_marginTop="2dp"
+            android:textSize="11.5sp"
+            android:layout_marginTop="1dp"
             android:text="—" />
     </LinearLayout>
 
@@ -49,7 +61,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:maxLines="1"
-            android:textSize="16sp"
+            android:textSize="18sp"
             android:textStyle="bold"
             android:text="00:00" />
 
@@ -59,7 +71,7 @@
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:textSize="11sp"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="1dp"
             android:text="" />
     </LinearLayout>
 </LinearLayout>
