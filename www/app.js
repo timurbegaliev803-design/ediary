@@ -18,10 +18,46 @@
   function defaultSettings() {
     return {
       hideCircles: false, notifications: false,
-      theme: 'system', widgetTheme: 'app',
+      theme: 'system', widgetTheme: 'app', appIcon: 'default',
       lessonReminders: false, lessonMinutes: 10,
       hiddenSubjects: []
     };
+  }
+  // ---------- темы оформления ----------
+  // kind: 'auto' — как в системе, 'day' — дневная, 'night' — ночная
+  var THEMES = [
+    { id: 'system', name: 'Как в системе', kind: 'auto', kindLabel: 'авто',
+      sw: { bg: '#eef2f8', card: '#ffffff', accent: '#2b59d9' } },
+    { id: 'light', name: 'Светлая', kind: 'day', kindLabel: 'день',
+      sw: { bg: '#f2f5fa', card: '#ffffff', accent: '#2b59d9' } },
+    { id: 'warm', name: 'Тёплая', kind: 'day', kindLabel: 'день · для глаз',
+      sw: { bg: '#f5ead2', card: '#fff9ec', accent: '#b06f11' } },
+    { id: 'glass', name: 'Жидкое стекло', kind: 'day', kindLabel: 'день · стекло',
+      sw: { bg: '#dbe7ff', card: '#f4f8ff', accent: '#3d6bff' } },
+    { id: 'forest', name: 'Лесная', kind: 'day', kindLabel: 'день',
+      sw: { bg: '#e9f3ea', card: '#ffffff', accent: '#1f7a4d' } },
+    { id: 'dark', name: 'Тёмная', kind: 'night', kindLabel: 'ночь',
+      sw: { bg: '#0b0f16', card: '#141a24', accent: '#6f96ff' } },
+    { id: 'nightblue', name: 'Ночная синяя', kind: 'night', kindLabel: 'ночь',
+      sw: { bg: '#06142a', card: '#0d2444', accent: '#4fa8ff' } },
+    { id: 'glassdark', name: 'Тёмное стекло', kind: 'night', kindLabel: 'ночь · стекло',
+      sw: { bg: '#0a101d', card: '#1a2740', accent: '#7fa6ff' } },
+    { id: 'vice', name: 'Вайс-Сити', kind: 'night', kindLabel: 'ночь · GTA 6',
+      sw: { bg: '#170c30', card: '#241548', accent: '#ff4fa3' } },
+    { id: 'graphite', name: 'Графит', kind: 'night', kindLabel: 'ночь',
+      sw: { bg: '#0f1114', card: '#1b1f25', accent: '#b9c6d8' } }
+  ];
+  // иконки приложения (совпадают с activity-alias в манифесте)
+  var APP_ICONS = [
+    { id: 'default', name: 'Классика', bg: '#2b59d9', fg: '#ffffff', lines: '#ffc94a' },
+    { id: 'warm', name: 'Тёплая', bg: '#e2b04a', fg: '#fff8e6', lines: '#8a5a10' },
+    { id: 'glass', name: 'Стекло', bg: '#b9d2ff', fg: '#ffffff', lines: '#3d6bff' },
+    { id: 'night', name: 'Ночная', bg: '#0e2240', fg: '#eaf1ff', lines: '#4f7cff' },
+    { id: 'vice', name: 'Вайс-Сити', bg: '#2a1250', fg: '#ffeff9', lines: '#3fe0d0' }
+  ];
+  function themeById(id) {
+    for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
+    return THEMES[0];
   }
 
   // ---------- данные ----------
@@ -53,9 +89,22 @@
     return blank();
   }
   var state = load();
-  function save() {
+  // кэш вычислений на основе расписания (сбрасывается при любом изменении данных)
+  var _memo = {};
+  var _saveTimer = 0;
+  function saveNow() {
+    clearTimeout(_saveTimer);
+    _saveTimer = 0;
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* пусто */ }
   }
+  // отложенная запись: серия изменений подряд — одна запись в localStorage
+  function save() {
+    _memo = {};
+    if (_saveTimer) return;
+    _saveTimer = setTimeout(saveNow, 250);
+  }
+  window.addEventListener('pagehide', saveNow);
+  window.addEventListener('beforeunload', saveNow);
   // при первом запуске подставляем звонки и расписание школы из seed.js
   if (!state.seeded && !state.lessons.length && window.SEED) {
     state.lessons = window.SEED.lessons.slice();
@@ -92,15 +141,23 @@
   function fmtLong(iso) { return WD_LONG[weekdayOf(iso)] + ' ' + fmtDate(iso); }
   // уроки на дату: сначала точные на эту дату, иначе «постоянные» на этот день недели
   function lessonsOn(iso) {
+    var key = 'l:' + iso;
+    if (_memo[key]) return _memo[key];
     var dated = state.lessons.filter(function (l) { return l.date === iso; });
-    if (dated.length) return dated;
-    var wd = weekdayOf(iso);
-    return state.lessons.filter(function (l) { return !l.date && l.day === wd; });
+    var res = dated;
+    if (!dated.length) {
+      var wd = weekdayOf(iso);
+      res = state.lessons.filter(function (l) { return !l.date && l.day === wd; });
+    }
+    _memo[key] = res;
+    return res;
   }
   function loadedDates() {
+    if (_memo.loadedDates) return _memo.loadedDates;
     var seen = {};
     state.lessons.forEach(function (l) { if (l.date) seen[l.date] = 1; });
-    return Object.keys(seen).sort();
+    _memo.loadedDates = Object.keys(seen).sort();
+    return _memo.loadedDates;
   }
 
   // ---------- маленький помощник для DOM ----------
@@ -137,19 +194,24 @@
     return (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b, 'ru');
   }
   function classes() {
+    if (_memo.classes) return _memo.classes;
     var seen = {};
     state.lessons.forEach(function (l) { seen[l.cls] = 1; });
-    return Object.keys(seen).sort(clsCmp);
+    _memo.classes = Object.keys(seen).sort(clsCmp);
+    return _memo.classes;
   }
   function bellFor(n) { return state.bells[n - 1] || ''; }
   function bellRange(n) {
+    var key = 'b:' + n;
+    if (_memo[key] !== undefined) return _memo[key];
     var b = bellFor(n).match(/(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/);
-    if (!b) return null;
+    if (!b) { _memo[key] = null; return null; }
     function pad(x) { return x.length < 2 ? '0' + x : x; }
-    return {
+    _memo[key] = {
       start: pad(b[1]) + ':' + b[2], end: pad(b[3]) + ':' + b[4],
       startMin: (+b[1]) * 60 + (+b[2]), endMin: (+b[3]) * 60 + (+b[4])
     };
+    return _memo[key];
   }
 
   // ---------- скрытые предметы (скрывают урок во всех днях) ----------
@@ -169,26 +231,30 @@
   function systemDark() {
     return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   }
-  function resolveAppTheme() {
-    var t = state.settings.theme || 'system';
-    return t === 'system' ? (systemDark() ? 'dark' : 'light') : t;
+  function isNightTheme(id) {
+    var t = themeById(id || state.settings.theme || 'system');
+    if (t.kind === 'auto') return systemDark();
+    return t.kind === 'night';
   }
+  function resolveAppTheme() { return isNightTheme() ? 'dark' : 'light'; }
   // что передать виджету: light | dark | system (system — виджет сам смотрит тему телефона)
   function widgetThemeMode() {
     var w = state.settings.widgetTheme || 'app';
     if (w === 'app') {
-      var t = state.settings.theme || 'system';
-      return (t === 'light' || t === 'dark') ? t : 'system';
+      var t = themeById(state.settings.theme || 'system');
+      if (t.kind === 'auto') return 'system';
+      return t.kind === 'night' ? 'dark' : 'light';
     }
     return w;
   }
   function applyTheme() {
-    var t = state.settings.theme || 'system';
+    var t = themeById(state.settings.theme || 'system');
     var root = document.documentElement;
-    if (t === 'system') root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', t);
+    if (t.id === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', t.id);
+    var dark = isNightTheme(t.id);
     var meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) meta.setAttribute('content', t === 'system' ? 'light dark' : t);
+    if (meta) meta.setAttribute('content', t.kind === 'auto' ? 'light dark' : (dark ? 'dark' : 'light'));
   }
   function isNow(l) {
     var d = new Date();
@@ -213,11 +279,14 @@
   }
   function fmtAvg(x) { return x == null ? '—' : x.toFixed(2).replace('.', ','); }
   function subjectsFor(cls) {
+    var key = 'subs:' + cls;
+    if (_memo[key]) return _memo[key];
     var seen = {};
     state.lessons.forEach(function (l) { if (l.cls === cls) seen[l.subject] = 1; });
     state.grades.forEach(function (g) { if (g.subject) seen[g.subject] = 1; });
     state.homework.forEach(function (t) { if (t.subject) seen[t.subject] = 1; });
-    return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
+    _memo[key] = Object.keys(seen).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
+    return _memo[key];
   }
   function datalist(id, items) {
     return h('datalist', { id: id }, items.map(function (s) { return h('option', { value: s }); }));
@@ -649,10 +718,13 @@
     return at;
   }
   function myClassLessons(dayIso) {
-    if (!state.myCls) return [];
-    return lessonsOn(dayIso).filter(function (l) {
+    var key = 'mcl:' + dayIso;
+    if (_memo[key]) return _memo[key];
+    if (!state.myCls) { _memo[key] = []; return _memo[key]; }
+    _memo[key] = lessonsOn(dayIso).filter(function (l) {
       return l.cls === state.myCls && !isLessonHidden(l);
     }).sort(function (a, b) { return a.num - b.num; });
+    return _memo[key];
   }
   function minWord(m) {
     var n = Math.abs(m) % 100, d = m % 10;
@@ -693,8 +765,13 @@
     }
     return items;
   }
+  var _notifTimer = 0;
   function scheduleNotifications() {
     if (!LN) return;
+    clearTimeout(_notifTimer);
+    _notifTimer = setTimeout(scheduleNotificationsNow, 300);
+  }
+  function scheduleNotificationsNow() {
     cancelNotifications();
     var needGeneral = state.settings.notifications;
     var needLesson = state.settings.lessonReminders;
@@ -816,6 +893,26 @@
         Promise.resolve(WB.update({ payload: JSON.stringify(widgetPayload()) })).catch(function () { /* пусто */ });
       } catch (e) { /* пусто */ }
     }, 250);
+  }
+
+  // ---------- смена иконки приложения (Android activity-alias) ----------
+  function appIconPlugin() {
+    var C = window.Capacitor;
+    if (!C) return null;
+    if (C.Plugins && C.Plugins.AppIcon) return C.Plugins.AppIcon;
+    var native = (C.getPlatform && C.getPlatform() !== 'web') || window.androidBridge;
+    if (native && typeof C.registerPlugin === 'function') {
+      try { return C.registerPlugin('AppIcon'); } catch (e) { /* нет плагина */ }
+    }
+    return null;
+  }
+  var AI = appIconPlugin();
+  function applyAppIcon(id) {
+    if (!AI) return false;
+    try {
+      Promise.resolve(AI.setIcon({ icon: id || 'default' })).catch(function () { /* пусто */ });
+      return true;
+    } catch (e) { return false; }
   }
 
   // ---------- Сетевой Город ----------
@@ -1403,19 +1500,24 @@
 
     // Внешний вид
     root.appendChild(h('h2', null, 'Внешний вид'));
-    var themeOpts = [['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в системе']];
     var curTheme = state.settings.theme || 'system';
     var wTheme = state.settings.widgetTheme || 'app';
     var wThemeOpts = [['app', 'Как в приложении'], ['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в системе']];
     root.appendChild(h('div', { class: 'card' },
       h('b', null, 'Тема приложения'),
-      h('div', { class: 'chips2 theme-pills' }, themeOpts.map(function (o) {
+      h('div', { class: 'theme-grid' }, THEMES.map(function (t) {
         return h('button', {
-          type: 'button', class: 'pill' + (curTheme === o[0] ? ' on' : ''),
-          onclick: function () { state.settings.theme = o[0]; save(); render(); }
-        }, o[1]);
+          type: 'button', class: 'theme-card' + (curTheme === t.id ? ' on' : ''),
+          'aria-label': 'Тема ' + t.name,
+          onclick: function () { state.settings.theme = t.id; save(); applyTheme(); render(); }
+        },
+          h('span', { class: 'theme-preview', style: 'background:' + t.sw.bg + ';' },
+            h('span', { class: 'tp-card', style: 'background:' + t.sw.card + ';' }),
+            h('span', { class: 'tp-accent', style: 'background:' + t.sw.accent + ';' })),
+          h('span', { class: 'theme-name' }, t.name),
+          h('span', { class: 'theme-kind' }, t.kindLabel));
       })),
-      h('p', { class: 'muted' }, 'Оформление дневника: светлое, тёмное или как в телефоне.'),
+      h('p', { class: 'muted' }, '10 тем: тёплая для глаз, ночная синяя, жидкое стекло (день и ночь), Вайс-Сити в стиле GTA 6, лесная, графит и другие.'),
       h('div', { class: 'setsep' }),
       h('label', { class: 'setlabel' }, 'Тема виджета на рабочем столе'),
       h('select', {
@@ -1429,7 +1531,28 @@
         state.settings.hideCircles, function (e) {
           state.settings.hideCircles = e.target.checked; save(); render();
         }),
-      h('p', { class: 'muted' }, 'Номера уроков будут видны только текстом в строке времени.')));
+      h('p', { class: 'muted' }, 'Номера уроков будут видны только текстом в строке времени.'),
+      h('div', { class: 'setsep' }),
+      h('b', null, 'Иконка приложения'),
+      h('div', { class: 'icon-grid' }, APP_ICONS.map(function (ic) {
+        var on = (state.settings.appIcon || 'default') === ic.id;
+        return h('button', {
+          type: 'button', class: 'icon-opt' + (on ? ' on' : ''),
+          'aria-label': 'Иконка ' + ic.name,
+          onclick: function () {
+            state.settings.appIcon = ic.id; save();
+            if (applyAppIcon(ic.id)) {
+              ui.settingsMsg = { cls: 'ok', text: 'Иконка «' + ic.name + '» выбрана. Если на рабочем столе осталась старая — подождите пару секунд или перезагрузите телефон.' };
+            } else {
+              ui.settingsMsg = { cls: '', text: 'Смена иконки работает только в приложении на Android.' };
+            }
+            render();
+          }
+        },
+          h('span', { class: 'appicon', style: 'background:' + ic.bg + ';color:' + ic.fg + ';border-color:' + ic.lines + ';' }, 'Д'),
+          h('span', { class: 'icon-name' }, ic.name));
+      })),
+      h('p', { class: 'muted' }, 'Значок приложения на рабочем столе телефона (работает в приложении на Android).')));
     root.appendChild(h('div', { class: 'card' },
       h('b', null, 'Виджеты на рабочем столе'),
       h('p', { class: 'muted' }, 'Добавьте виджет «Дневник» на рабочий стол телефона: вариант в 1 ряд (4×1–5×1) — ближайший и следующий урок с обратным отсчётом, и в 2 ряда (4×2–5×2) — все уроки дня по слотам. Данные обновляются из дневника.')));
@@ -1453,7 +1576,7 @@
     if (!VIEWS[tab]) tab = 'schedule';
     ui.tab = tab; render();
   }
-  function go(tab) { ui.tab = tab; render(); }
+  var tabBtns = document.querySelectorAll('#tabs button');
   function render() {
     var root = document.getElementById('view');
     var tabs = document.getElementById('tabs');
@@ -1465,20 +1588,24 @@
     if (!state.onboarded) {
       tabs.style.display = 'none';
       document.getElementById('title').textContent = 'Вход';
-      viewLogin(root);
+      var lgFrag = document.createDocumentFragment();
+      viewLogin(lgFrag);
+      root.appendChild(lgFrag);
       root.scrollTop = 0;
       return;
     }
     tabs.style.display = '';
     document.getElementById('title').textContent = TITLES[ui.tab];
-    Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
-      b.classList.toggle('active', b.getAttribute('data-tab') === ui.tab);
-    });
-    VIEWS[ui.tab](root);
+    for (var i = 0; i < tabBtns.length; i++) {
+      tabBtns[i].classList.toggle('active', tabBtns[i].getAttribute('data-tab') === ui.tab);
+    }
+    var frag = document.createDocumentFragment();
+    VIEWS[ui.tab](frag);
+    root.appendChild(frag);
     syncWidget();
     root.scrollTop = keepTop;
   }
-  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
+  Array.prototype.forEach.call(tabBtns, function (b) {
     b.addEventListener('click', function () { go(b.getAttribute('data-tab')); });
   });
   if (LN && LN.addListener) {
@@ -1518,6 +1645,7 @@
   setTimeout(function () { refreshAllData(true); }, 400);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') refreshAllData(false);
+    else saveNow();
   });
   if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
     try {

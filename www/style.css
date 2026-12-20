@@ -62,6 +62,146 @@
   --accent-soft: rgba(111, 150, 255, .14);
   --accent-text: #081124;
 }
+/* ---------- дневные и ночные темы ---------- */
+:root[data-theme="warm"] {
+  color-scheme: light;
+  --bg: #f5ead2;
+  --bg2: #eedcba;
+  --card: #fff9ec;
+  --text: #382a12;
+  --muted: #7d6a46;
+  --line: #e4d4ae;
+  --accent: #b06f11;
+  --accent-2: #d18f2a;
+  --accent-soft: rgba(176, 111, 17, .12);
+  --accent-text: #ffffff;
+  --shadow: 0 1px 2px rgba(96, 64, 10, .07), 0 10px 24px -14px rgba(96, 64, 10, .22);
+}
+:root[data-theme="glass"] {
+  color-scheme: light;
+  --bg: #e3edff;
+  --bg2: #d5e3ff;
+  --card: rgba(255, 255, 255, .55);
+  --text: #10203f;
+  --muted: #55678a;
+  --line: rgba(255, 255, 255, .7);
+  --accent: #3d6bff;
+  --accent-2: #6b93ff;
+  --accent-soft: rgba(61, 107, 255, .14);
+  --accent-text: #ffffff;
+  --shadow: 0 8px 28px -12px rgba(30, 60, 140, .32);
+}
+:root[data-theme="forest"] {
+  color-scheme: light;
+  --bg: #e9f3ea;
+  --bg2: #dbecdf;
+  --card: #ffffff;
+  --text: #11251a;
+  --muted: #5b7263;
+  --line: #d3e5d8;
+  --accent: #1f7a4d;
+  --accent-2: #2f9a63;
+  --accent-soft: rgba(31, 122, 77, .1);
+  --accent-text: #ffffff;
+  --shadow: 0 1px 2px rgba(12, 40, 24, .06), 0 10px 24px -14px rgba(12, 40, 24, .2);
+}
+:root[data-theme="nightblue"] {
+  color-scheme: dark;
+  --bg: #06142a;
+  --bg2: #0a1d3a;
+  --card: #0d2444;
+  --text: #e2f0ff;
+  --muted: #8aa4c4;
+  --line: #17345c;
+  --accent: #4fa8ff;
+  --accent-2: #7cc0ff;
+  --accent-soft: rgba(79, 168, 255, .16);
+  --accent-text: #041426;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 28px -16px rgba(0, 0, 0, .7);
+}
+:root[data-theme="glassdark"] {
+  color-scheme: dark;
+  --bg: #0a101d;
+  --bg2: #101a30;
+  --card: rgba(30, 42, 70, .52);
+  --text: #e6eeff;
+  --muted: #93a3c4;
+  --line: rgba(150, 180, 255, .22);
+  --accent: #7fa6ff;
+  --accent-2: #a5c0ff;
+  --accent-soft: rgba(127, 166, 255, .18);
+  --accent-text: #081124;
+  --shadow: 0 8px 30px -12px rgba(0, 0, 0, .6);
+}
+:root[data-theme="vice"] {
+  color-scheme: dark;
+  --bg: #170c30;
+  --bg2: #201040;
+  --card: #241548;
+  --text: #fff0fb;
+  --muted: #b79ad4;
+  --line: #3d2668;
+  --accent: #ff4fa3;
+  --accent-2: #ff7ec4;
+  --accent-soft: rgba(255, 79, 163, .18);
+  --accent-text: #1a0b2e;
+  --ok: #3fe0d0;
+  --warn: #ffb347;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 30px -14px rgba(255, 79, 163, .35);
+}
+:root[data-theme="graphite"] {
+  color-scheme: dark;
+  --bg: #0f1114;
+  --bg2: #171a1f;
+  --card: #1b1f25;
+  --text: #e7ebf0;
+  --muted: #8d97a6;
+  --line: #2a3038;
+  --accent: #b9c6d8;
+  --accent-2: #d5dfec;
+  --accent-soft: rgba(185, 198, 216, .14);
+  --accent-text: #10141a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 28px -16px rgba(0, 0, 0, .7);
+}
+/* жидкое стекло: градиентный фон и размытие карточек */
+:root[data-theme="glass"] body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #9cc8ff 0%, transparent 60%),
+    radial-gradient(1000px 700px at 110% 10%, #c9b8ff 0%, transparent 55%),
+    radial-gradient(900px 600px at 50% 120%, #a8f0e0 0%, transparent 55%),
+    #e8f0ff;
+  background-attachment: fixed;
+}
+:root[data-theme="glassdark"] body {
+  background:
+    radial-gradient(1100px 600px at 15% -10%, #29407a 0%, transparent 60%),
+    radial-gradient(900px 700px at 100% 20%, #3a2a70 0%, transparent 55%),
+    radial-gradient(800px 600px at 50% 120%, #0e3a52 0%, transparent 55%),
+    #0a101d;
+  background-attachment: fixed;
+}
+:root[data-theme="glass"] .card,
+:root[data-theme="glass"] #tabs,
+:root[data-theme="glassdark"] .card,
+:root[data-theme="glassdark"] #tabs {
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-color: var(--line);
+}
+/* Вайс-Сити (GTA 6): закатный неон */
+:root[data-theme="vice"] body {
+  background: linear-gradient(180deg, #1a0b33 0%, #33104f 42%, #121a3a 100%);
+  background-attachment: fixed;
+}
+:root[data-theme="vice"] #tabs {
+  border-color: #4a2a80;
+  box-shadow: 0 0 28px -6px rgba(255, 79, 163, .45);
+}
+:root[data-theme="vice"] .pill.on,
+:root[data-theme="vice"] .theme-card.on,
+:root[data-theme="vice"] .icon-opt.on {
+  box-shadow: 0 6px 18px -6px rgba(255, 79, 163, .75);
+}
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }
@@ -346,6 +486,32 @@ button.btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
 .login-hero-title { display: block; font-size: 18px; font-weight: 800; letter-spacing: -.01em; margin-bottom: 4px; }
 .theme-pills { margin: 8px 0 4px; }
 .theme-pills .pill { padding: 9px 14px; }
+.theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0 6px; }
+.theme-card {
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+  border: 1.5px solid var(--line); background: var(--bg); color: var(--text);
+  border-radius: 14px; padding: 6px; font: inherit; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.theme-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.theme-preview { display: block; position: relative; height: 46px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(0,0,0,.06); }
+.tp-card { position: absolute; left: 8px; top: 8px; right: 28px; bottom: 8px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.tp-accent { position: absolute; right: 7px; top: 11px; width: 13px; height: 13px; border-radius: 50%; }
+.theme-name { font-size: 13px; font-weight: 700; padding: 0 2px; }
+.theme-kind { font-size: 11px; color: var(--muted); padding: 0 2px; }
+.icon-grid { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; }
+.icon-opt {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  border: 1.5px solid var(--line); background: var(--bg); color: var(--text);
+  border-radius: 14px; padding: 7px 4px; font: inherit; cursor: pointer;
+  flex: 1 1 56px; min-width: 56px; max-width: 90px;
+}
+.icon-opt.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.appicon {
+  width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 800; border: 2px solid transparent;
+}
+.icon-name { font-size: 11px; font-weight: 600; text-align: center; }
 .roomrow { align-items: center; margin: 0 0 8px; }
 .roomrow .roomname { flex: 1.5; min-width: 0; font-weight: 600; font-size: 14.5px; }
 .roomrow .roominp { flex: 1; margin: 0; padding: 9px 11px; text-align: center; }
