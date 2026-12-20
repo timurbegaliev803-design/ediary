@@ -37,8 +37,10 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
         String clsName = "";
         String dateLabel = "";
         String tag = "";
+        String label = "СЛЕДУЮЩИЙ УРОК";
         List<Slot> all = new ArrayList<Slot>();
         Slot focus = null;
+        Slot after = null;
     }
 
     static class Palette {
@@ -59,10 +61,10 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
 
     static final Palette LIGHT = new Palette(
             R.drawable.widget_bg_light, R.drawable.widget_slot_light,
-            0xFF1B2230, 0xFF6B7587, 0xFF2F6FED);
+            0xFF0F1729, 0xFF64708A, 0xFF2B59D9);
     static final Palette DARK = new Palette(
             R.drawable.widget_bg_dark, R.drawable.widget_slot_dark,
-            0xFFE8ECF4, 0xFF94A0B5, 0xFF5B8CFF);
+            0xFFE8EEF8, 0xFF8B99B0, 0xFF6F96FF);
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -151,12 +153,14 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
 
     static void renderShort(RemoteViews rv, DayPick pick, Palette p) {
         if (!pick.hasData) {
+            setText(rv, R.id.w_label, "ДНЕВНИК", p.accent, View.VISIBLE);
             setText(rv, R.id.w_title, "Уроков нет", p.text, View.VISIBLE);
-            setText(rv, R.id.w_sub, "Расписание не загружено — откройте Дневник", p.muted, View.VISIBLE);
+            setText(rv, R.id.w_sub, "Откройте Дневник, чтобы загрузить расписание", p.muted, View.VISIBLE);
             setText(rv, R.id.w_when, "", p.accent, View.GONE);
             setText(rv, R.id.w_tag, "", p.muted, View.GONE);
             return;
         }
+        setText(rv, R.id.w_label, pick.label, p.accent, View.VISIBLE);
         if (pick.focus == null) {
             setText(rv, R.id.w_title, "Уроки закончились", p.text, View.VISIBLE);
             setText(rv, R.id.w_sub, pick.dateLabel + " · уроков: " + pick.all.size(), p.muted, View.VISIBLE);
@@ -166,22 +170,31 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
         }
         Slot f = pick.focus;
         String title = f.subject == null || f.subject.isEmpty() ? "Урок" : f.subject;
-        StringBuilder sub = new StringBuilder(pick.dateLabel);
+        StringBuilder sub = new StringBuilder();
         if (f.num > 0) {
-            sub.append(" · ").append(f.num).append(" урок");
+            sub.append(f.num).append(" урок");
         }
         if (f.room != null && !f.room.isEmpty()) {
-            sub.append(" · каб. ").append(f.room);
+            if (sub.length() > 0) sub.append(" · ");
+            sub.append("каб. ").append(f.room);
         }
-        if (f.start != null && !f.start.isEmpty()) {
-            sub.append(" · ").append(f.start);
-            if (f.end != null && !f.end.isEmpty()) {
-                sub.append("–").append(f.end);
+        if (pick.after != null) {
+            String as = pick.after.subject == null ? "" : pick.after.subject;
+            if (!as.isEmpty()) {
+                if (sub.length() > 0) sub.append(" · ");
+                sub.append("далее: ").append(as);
+                if (pick.after.start != null && !pick.after.start.isEmpty()) {
+                    sub.append(" ").append(pick.after.start);
+                }
             }
+        }
+        String when = f.start == null ? "" : f.start;
+        if (f.end != null && !f.end.isEmpty()) {
+            when = when + "–" + f.end;
         }
         setText(rv, R.id.w_title, title, p.text, View.VISIBLE);
         setText(rv, R.id.w_sub, sub.toString(), p.muted, View.VISIBLE);
-        setText(rv, R.id.w_when, f.start, p.accent, View.VISIBLE);
+        setText(rv, R.id.w_when, when, p.accent, View.VISIBLE);
         setText(rv, R.id.w_tag, pick.tag, p.muted, pick.tag.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
@@ -273,11 +286,11 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
             return "";
         }
         if (m < 60) {
-            return m + " мин";
+            return "через " + m + " мин";
         }
         int h = m / 60;
         int r = m % 60;
-        return r == 0 ? h + " ч" : h + " ч " + r + " мин";
+        return r == 0 ? "через " + h + " ч" : "через " + h + " ч " + r + " мин";
     }
 
     static List<Slot> slotsFor(JSONObject days, String date) {
@@ -323,27 +336,37 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
             dp.all = tl;
             dp.hasData = true;
             dp.dateLabel = shortDate(today, "Сегодня");
-            Slot running = null;
-            Slot upcoming = null;
-            for (Slot s : tl) {
+            int runningIdx = -1;
+            int nextIdx = -1;
+            for (int i = 0; i < tl.size(); i++) {
+                Slot s = tl.get(i);
                 int sm = minOf(s.start);
                 int em = minOf(s.end);
                 if (sm >= 0 && sm <= nowMin && (em < 0 || nowMin < em)) {
-                    running = s;
+                    runningIdx = i;
                 }
-                if (upcoming == null && sm > nowMin) {
-                    upcoming = s;
+                if (nextIdx < 0 && sm > nowMin) {
+                    nextIdx = i;
                 }
             }
-            if (running != null) {
-                dp.focus = running;
-                dp.tag = "идёт";
+            if (runningIdx >= 0) {
+                dp.focus = tl.get(runningIdx);
+                dp.label = "СЕЙЧАС ИДЁТ";
+                int em = minOf(dp.focus.end);
+                dp.tag = em > nowMin ? "ещё " + (em - nowMin) + " мин" : "идёт";
+                if (runningIdx + 1 < tl.size()) {
+                    dp.after = tl.get(runningIdx + 1);
+                }
                 return dp;
             }
-            if (upcoming != null) {
-                dp.focus = upcoming;
-                int sm = minOf(upcoming.start);
+            if (nextIdx >= 0) {
+                dp.focus = tl.get(nextIdx);
+                dp.label = "СЛЕДУЮЩИЙ УРОК";
+                int sm = minOf(dp.focus.start);
                 dp.tag = sm >= 0 ? hm(sm - nowMin) : "";
+                if (nextIdx + 1 < tl.size()) {
+                    dp.after = tl.get(nextIdx + 1);
+                }
                 return dp;
             }
             dp.focus = null;
@@ -358,9 +381,13 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
             }
             dp.all = dl;
             dp.focus = dl.get(0);
+            if (dl.size() > 1) {
+                dp.after = dl.get(1);
+            }
             dp.hasData = true;
             dp.dateLabel = shortDate(date, d == 1 ? "Завтра" : "");
-            dp.tag = d == 1 ? "завтра" : "";
+            dp.label = d == 1 ? "ЗАВТРА · ПЕРВЫЙ УРОК" : "СЛЕДУЮЩИЙ УЧЕБНЫЙ ДЕНЬ";
+            dp.tag = d == 1 ? "завтра" : date.substring(8, 10) + "." + date.substring(5, 7);
             return dp;
         }
         return dp;
