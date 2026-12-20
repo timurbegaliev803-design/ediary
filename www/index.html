@@ -8,12 +8,6 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <svg style="display: none" aria-hidden="true">
-    <filter id="glassFilter" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.016" numOctaves="2" seed="11" result="noiseMap" />
-      <feDisplacementMap in="SourceGraphic" in2="noiseMap" scale="28" xChannelSelector="R" yChannelSelector="G" />
-    </filter>
-  </svg>
   <header id="top">
     <span class="brand">Дневник</span>
     <h1 id="title">Расписание</h1>
@@ -40,6 +34,7 @@
   <script src="parser.js"></script>
   <script src="seed.js"></script>
   <script src="sgo.js"></script>
+  <script src="diaries.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
