@@ -29,15 +29,12 @@ jobs:
       - name: Install widget sources
         run: |
           mkdir -p android/app/src/main/java/com/ediary/app
-          cp native/MainActivity.java native/DiaryWidgetPlugin.java native/AppIconPlugin.java native/DiaryWidgetProvider.java native/DiaryWidgetTallProvider.java android/app/src/main/java/com/ediary/app/
-          mkdir -p android/app/src/main/res/layout android/app/src/main/res/drawable android/app/src/main/res/xml android/app/src/main/res/values android/app/src/main/res/mipmap-anydpi-v26
+          cp native/MainActivity.java native/DiaryWidgetPlugin.java native/DiaryWidgetProvider.java native/DiaryWidgetTallProvider.java android/app/src/main/java/com/ediary/app/
+          mkdir -p android/app/src/main/res/layout android/app/src/main/res/drawable android/app/src/main/res/xml android/app/src/main/res/values
           cp native/widget_short.xml native/widget_tall.xml android/app/src/main/res/layout/
           cp native/widget_bg_light.xml native/widget_bg_dark.xml native/widget_slot_light.xml native/widget_slot_dark.xml android/app/src/main/res/drawable/
           cp native/diary_widget_short_info.xml native/diary_widget_tall_info.xml android/app/src/main/res/xml/
           cp native/widget_strings.xml android/app/src/main/res/values/
-          cp native/ic_fg_default.xml native/ic_fg_warm.xml native/ic_fg_glass.xml native/ic_fg_night.xml native/ic_fg_vice.xml android/app/src/main/res/drawable/
-          cp native/ic_launcher_default.xml native/ic_launcher_warm.xml native/ic_launcher_glass.xml native/ic_launcher_night.xml native/ic_launcher_vice.xml android/app/src/main/res/mipmap-anydpi-v26/
-          cp native/icon_colors.xml android/app/src/main/res/values/
           echo "widget sources installed"
 
       - name: Add notification permissions and widget receivers
@@ -70,45 +67,6 @@ jobs:
           print(s)
           PY
 
-      - name: Add app icon variants
-        run: |
-          python3 - <<'PY'
-          import re
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p, encoding='utf-8').read()
-
-          # основная иконка приложения — базовый вариант
-          s = s.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher_default"')
-          s = s.replace('android:roundIcon="@mipmap/ic_launcher_round"', 'android:roundIcon="@mipmap/ic_launcher_default"')
-
-          # убираем LAUNCHER-intent-filter у MainActivity — его заменяют activity-alias
-          m = re.search(r'<activity[^>]*android:name="\.MainActivity"[^>]*>.*?</activity>', s, flags=re.S)
-          if m:
-              block = m.group(0)
-              nb = re.sub(r'\s*<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>', '', block, flags=re.S)
-              s = s.replace(block, nb)
-
-          if 'LauncherDefault' not in s:
-              icons = ['default', 'warm', 'glass', 'night', 'vice']
-              out = []
-              for i, name in enumerate(icons):
-                  alias = 'Launcher' + name.capitalize()
-                  enabled = 'true' if i == 0 else 'false'
-                  out.append(
-                      '        <activity-alias android:name=".%s" android:targetActivity=".MainActivity" '
-                      'android:exported="true" android:enabled="%s" android:icon="@mipmap/ic_launcher_%s" '
-                      'android:label="@string/app_name">\n'
-                      '            <intent-filter>\n'
-                      '                <action android:name="android.intent.action.MAIN" />\n'
-                      '                <category android:name="android.intent.category.LAUNCHER" />\n'
-                      '            </intent-filter>\n'
-                      '        </activity-alias>\n' % (alias, enabled, name))
-              s = s.replace('</application>', ''.join(out) + '    </application>', 1)
-
-          open(p, 'w', encoding='utf-8').write(s)
-          print(s)
-          PY
-
       - name: Configure signing and version
         run: |
           python3 - <<'PY'
@@ -126,8 +84,8 @@ jobs:
                          "    }\n")
               s = s.replace('android {\n', 'android {\n' + signing, 1)
               s = s.replace('buildTypes {\n', "buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n", 1)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 6', s, count=1)
-          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "0.3.0-alpha"', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 7', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "0.4.0-alpha"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY
 
