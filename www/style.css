@@ -77,20 +77,6 @@
   --accent-text: #ffffff;
   --shadow: 0 1px 2px rgba(96, 64, 10, .07), 0 10px 24px -14px rgba(96, 64, 10, .22);
 }
-:root[data-theme="glass"] {
-  color-scheme: light;
-  --bg: #e3edff;
-  --bg2: #d5e3ff;
-  --card: rgba(255, 255, 255, .55);
-  --text: #10203f;
-  --muted: #55678a;
-  --line: rgba(255, 255, 255, .7);
-  --accent: #3d6bff;
-  --accent-2: #6b93ff;
-  --accent-soft: rgba(61, 107, 255, .14);
-  --accent-text: #ffffff;
-  --shadow: 0 8px 28px -12px rgba(30, 60, 140, .32);
-}
 :root[data-theme="forest"] {
   color-scheme: light;
   --bg: #e9f3ea;
@@ -118,20 +104,6 @@
   --accent-soft: rgba(79, 168, 255, .16);
   --accent-text: #041426;
   --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 28px -16px rgba(0, 0, 0, .7);
-}
-:root[data-theme="glassdark"] {
-  color-scheme: dark;
-  --bg: #0a101d;
-  --bg2: #101a30;
-  --card: rgba(30, 42, 70, .52);
-  --text: #e6eeff;
-  --muted: #93a3c4;
-  --line: rgba(150, 180, 255, .22);
-  --accent: #7fa6ff;
-  --accent-2: #a5c0ff;
-  --accent-soft: rgba(127, 166, 255, .18);
-  --accent-text: #081124;
-  --shadow: 0 8px 30px -12px rgba(0, 0, 0, .6);
 }
 :root[data-theme="vice"] {
   color-scheme: dark;
@@ -163,31 +135,6 @@
   --accent-text: #10141a;
   --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 12px 28px -16px rgba(0, 0, 0, .7);
 }
-/* жидкое стекло: градиентный фон и размытие карточек */
-:root[data-theme="glass"] body {
-  background:
-    radial-gradient(1200px 600px at 10% -10%, #9cc8ff 0%, transparent 60%),
-    radial-gradient(1000px 700px at 110% 10%, #c9b8ff 0%, transparent 55%),
-    radial-gradient(900px 600px at 50% 120%, #a8f0e0 0%, transparent 55%),
-    #e8f0ff;
-  background-attachment: fixed;
-}
-:root[data-theme="glassdark"] body {
-  background:
-    radial-gradient(1100px 600px at 15% -10%, #29407a 0%, transparent 60%),
-    radial-gradient(900px 700px at 100% 20%, #3a2a70 0%, transparent 55%),
-    radial-gradient(800px 600px at 50% 120%, #0e3a52 0%, transparent 55%),
-    #0a101d;
-  background-attachment: fixed;
-}
-:root[data-theme="glass"] .card,
-:root[data-theme="glass"] #tabs,
-:root[data-theme="glassdark"] .card,
-:root[data-theme="glassdark"] #tabs {
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  border-color: var(--line);
-}
 /* Вайс-Сити (GTA 6): закатный неон */
 :root[data-theme="vice"] body {
   background: linear-gradient(180deg, #1a0b33 0%, #33104f 42%, #121a3a 100%);
@@ -198,9 +145,75 @@
   box-shadow: 0 0 28px -6px rgba(255, 79, 163, .45);
 }
 :root[data-theme="vice"] .pill.on,
-:root[data-theme="vice"] .theme-card.on,
-:root[data-theme="vice"] .icon-opt.on {
+:root[data-theme="vice"] .theme-card.on {
   box-shadow: 0 6px 18px -6px rgba(255, 79, 163, .75);
+}
+/* ---------- «Жидкое стекло»: эффект-переключатель поверх любой темы ----------
+   Техника из проекта evgenya2000/liquid-glass (GitHub): SVG-фильтр с картой
+   смещения (feTurbulence + feDisplacementMap) в backdrop-filter. Если браузер
+   не поддерживает url() в backdrop-filter — остаётся обычное размытие. */
+:root.glass[data-theme] {
+  --card: rgba(255, 255, 255, .55);
+  --line: rgba(255, 255, 255, .62);
+  --shadow: 0 10px 30px -14px rgba(30, 60, 140, .35), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+:root.glass[data-theme="dark"],
+:root.glass[data-theme="nightblue"],
+:root.glass[data-theme="graphite"],
+:root.glass[data-theme="vice"] {
+  --card: rgba(30, 42, 70, .5);
+  --line: rgba(150, 180, 255, .24);
+  --shadow: 0 10px 32px -14px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+:root.glass[data-theme="vice"] {
+  --card: rgba(40, 22, 78, .5);
+  --line: rgba(255, 120, 200, .28);
+}
+:root.glass body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, var(--accent-soft) 0%, transparent 62%),
+    radial-gradient(1000px 700px at 110% 10%, var(--bg2) 0%, transparent 58%),
+    radial-gradient(900px 600px at 50% 120%, var(--bg2) 0%, transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root.glass .card,
+:root.glass #tabs,
+:root.glass .modal {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: url(#glassFilter) blur(2px);
+  backdrop-filter: url(#glassFilter) blur(2px);
+  border-color: var(--line);
+}
+:root.glass input,
+:root.glass select,
+:root.glass textarea,
+:root.glass .diary-opt,
+:root.glass .theme-card {
+  background: rgba(255, 255, 255, .28);
+}
+:root.glass[data-theme="dark"] input,
+:root.glass[data-theme="nightblue"] input,
+:root.glass[data-theme="graphite"] input,
+:root.glass[data-theme="vice"] input,
+:root.glass[data-theme="dark"] select,
+:root.glass[data-theme="nightblue"] select,
+:root.glass[data-theme="graphite"] select,
+:root.glass[data-theme="vice"] select,
+:root.glass[data-theme="dark"] textarea,
+:root.glass[data-theme="nightblue"] textarea,
+:root.glass[data-theme="graphite"] textarea,
+:root.glass[data-theme="vice"] textarea,
+:root.glass[data-theme="dark"] .diary-opt,
+:root.glass[data-theme="nightblue"] .diary-opt,
+:root.glass[data-theme="graphite"] .diary-opt,
+:root.glass[data-theme="vice"] .diary-opt,
+:root.glass[data-theme="dark"] .theme-card,
+:root.glass[data-theme="nightblue"] .theme-card,
+:root.glass[data-theme="graphite"] .theme-card,
+:root.glass[data-theme="vice"] .theme-card {
+  background: rgba(20, 30, 56, .38);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -487,6 +500,8 @@ button.btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
 .theme-pills { margin: 8px 0 4px; }
 .theme-pills .pill { padding: 9px 14px; }
 .theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0 6px; }
+.theme-grid.cols3 { grid-template-columns: repeat(3, 1fr); }
+.mode-pills { margin: 8px 0 4px; }
 .theme-card {
   display: flex; flex-direction: column; gap: 4px; text-align: left;
   border: 1.5px solid var(--line); background: var(--bg); color: var(--text);
@@ -499,19 +514,52 @@ button.btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
 .tp-accent { position: absolute; right: 7px; top: 11px; width: 13px; height: 13px; border-radius: 50%; }
 .theme-name { font-size: 13px; font-weight: 700; padding: 0 2px; }
 .theme-kind { font-size: 11px; color: var(--muted); padding: 0 2px; }
-.icon-grid { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; }
-.icon-opt {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-  border: 1.5px solid var(--line); background: var(--bg); color: var(--text);
-  border-radius: 14px; padding: 7px 4px; font: inherit; cursor: pointer;
-  flex: 1 1 56px; min-width: 56px; max-width: 90px;
+.navcard { padding: 6px 8px; }
+.navrow {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: 0; background: none; color: var(--text); font: inherit;
+  padding: 10px 8px; border-radius: 12px; cursor: pointer;
+  transition: background .15s;
 }
-.icon-opt.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.appicon {
-  width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
-  font-size: 18px; font-weight: 800; border: 2px solid transparent;
+.navrow:active { background: var(--accent-soft); }
+.navrow-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.navrow-main b { font-size: 15.5px; }
+.navrow-arrow { color: var(--muted); font-size: 24px; line-height: 1; flex: none; }
+.backbtn {
+  display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 8px;
+  border: 1px solid var(--line); background: var(--card); color: var(--accent);
+  border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13.5px; font-weight: 700;
+  cursor: pointer;
 }
-.icon-name { font-size: 11px; font-weight: 600; text-align: center; }
 .roomrow { align-items: center; margin: 0 0 8px; }
 .roomrow .roomname { flex: 1.5; min-width: 0; font-weight: 600; font-size: 14.5px; }
 .roomrow .roominp { flex: 1; margin: 0; padding: 9px 11px; text-align: center; }
+
+/* ---------- эффекты перехода ---------- */
+body, #top, #tabs, .card, .modal, input, select, textarea, .days button,
+.datebar .arrow, .pill, .theme-card, .diary-opt, .chip, .lesson .time,
+.lesson .num, h2, #view h3, .muted, .tag, .tg {
+  transition: background-color .35s ease, color .35s ease, border-color .35s ease, box-shadow .35s ease;
+}
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+#view > * { animation: viewIn .2s ease both; }
+#view > *:nth-child(2) { animation-delay: .02s; }
+#view > *:nth-child(3) { animation-delay: .04s; }
+#view > *:nth-child(n+4) { animation-delay: .05s; }
+@keyframes tabPop {
+  from { transform: scale(.9); }
+  to { transform: none; }
+}
+#tabs button.active .ico { animation: tabPop .22s ease; }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: .28s;
+  animation-timing-function: ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .001ms !important; }
+}
