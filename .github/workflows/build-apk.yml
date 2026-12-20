@@ -84,8 +84,8 @@ jobs:
                          "    }\n")
               s = s.replace('android {\n', 'android {\n' + signing, 1)
               s = s.replace('buildTypes {\n', "buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n", 1)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 4', s, count=1)
-          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.3.0"', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 5', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "0.2.0-alpha"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY
 
