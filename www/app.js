@@ -18,46 +18,38 @@
   function defaultSettings() {
     return {
       hideCircles: false, notifications: false,
-      theme: 'system', widgetTheme: 'app', appIcon: 'default',
+      themeMode: 'system', lightTheme: 'light', darkTheme: 'dark', glass: false,
+      widgetTheme: 'app',
       lessonReminders: false, lessonMinutes: 10,
       hiddenSubjects: []
     };
   }
   // ---------- темы оформления ----------
-  // kind: 'auto' — как в системе, 'day' — дневная, 'night' — ночная
-  var THEMES = [
-    { id: 'system', name: 'Как в системе', kind: 'auto', kindLabel: 'авто',
-      sw: { bg: '#eef2f8', card: '#ffffff', accent: '#2b59d9' } },
-    { id: 'light', name: 'Светлая', kind: 'day', kindLabel: 'день',
-      sw: { bg: '#f2f5fa', card: '#ffffff', accent: '#2b59d9' } },
-    { id: 'warm', name: 'Тёплая', kind: 'day', kindLabel: 'день · для глаз',
-      sw: { bg: '#f5ead2', card: '#fff9ec', accent: '#b06f11' } },
-    { id: 'glass', name: 'Жидкое стекло', kind: 'day', kindLabel: 'день · стекло',
-      sw: { bg: '#dbe7ff', card: '#f4f8ff', accent: '#3d6bff' } },
-    { id: 'forest', name: 'Лесная', kind: 'day', kindLabel: 'день',
-      sw: { bg: '#e9f3ea', card: '#ffffff', accent: '#1f7a4d' } },
-    { id: 'dark', name: 'Тёмная', kind: 'night', kindLabel: 'ночь',
-      sw: { bg: '#0b0f16', card: '#141a24', accent: '#6f96ff' } },
-    { id: 'nightblue', name: 'Ночная синяя', kind: 'night', kindLabel: 'ночь',
-      sw: { bg: '#06142a', card: '#0d2444', accent: '#4fa8ff' } },
-    { id: 'glassdark', name: 'Тёмное стекло', kind: 'night', kindLabel: 'ночь · стекло',
-      sw: { bg: '#0a101d', card: '#1a2740', accent: '#7fa6ff' } },
-    { id: 'vice', name: 'Вайс-Сити', kind: 'night', kindLabel: 'ночь · GTA 6',
-      sw: { bg: '#170c30', card: '#241548', accent: '#ff4fa3' } },
-    { id: 'graphite', name: 'Графит', kind: 'night', kindLabel: 'ночь',
-      sw: { bg: '#0f1114', card: '#1b1f25', accent: '#b9c6d8' } }
+  // светлая и тёмная темы выбираются по отдельности; режим — система / светлая / тёмная;
+  // «жидкое стекло» — отдельный эффект-переключатель поверх любой темы
+  var LIGHT_THEMES = [
+    { id: 'light', name: 'Светлая', sw: { bg: '#f2f5fa', card: '#ffffff', accent: '#2b59d9' } },
+    { id: 'warm', name: 'Тёплая', hint: 'для глаз', sw: { bg: '#f5ead2', card: '#fff9ec', accent: '#b06f11' } },
+    { id: 'forest', name: 'Лесная', sw: { bg: '#e9f3ea', card: '#ffffff', accent: '#1f7a4d' } }
   ];
-  // иконки приложения (совпадают с activity-alias в манифесте)
-  var APP_ICONS = [
-    { id: 'default', name: 'Классика', bg: '#2b59d9', fg: '#ffffff', lines: '#ffc94a' },
-    { id: 'warm', name: 'Тёплая', bg: '#e2b04a', fg: '#fff8e6', lines: '#8a5a10' },
-    { id: 'glass', name: 'Стекло', bg: '#b9d2ff', fg: '#ffffff', lines: '#3d6bff' },
-    { id: 'night', name: 'Ночная', bg: '#0e2240', fg: '#eaf1ff', lines: '#4f7cff' },
-    { id: 'vice', name: 'Вайс-Сити', bg: '#2a1250', fg: '#ffeff9', lines: '#3fe0d0' }
+  var DARK_THEMES = [
+    { id: 'dark', name: 'Тёмная', sw: { bg: '#0b0f16', card: '#141a24', accent: '#6f96ff' } },
+    { id: 'nightblue', name: 'Ночная синяя', sw: { bg: '#06142a', card: '#0d2444', accent: '#4fa8ff' } },
+    { id: 'graphite', name: 'Графит', sw: { bg: '#0f1114', card: '#1b1f25', accent: '#b9c6d8' } },
+    { id: 'vice', name: 'Вайс-Сити', hint: 'GTA 6', sw: { bg: '#170c30', card: '#241548', accent: '#ff4fa3' } }
   ];
+  var ALL_THEMES = LIGHT_THEMES.concat(DARK_THEMES);
   function themeById(id) {
-    for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
-    return THEMES[0];
+    for (var i = 0; i < ALL_THEMES.length; i++) if (ALL_THEMES[i].id === id) return ALL_THEMES[i];
+    return LIGHT_THEMES[0];
+  }
+  function isLightThemeId(id) {
+    for (var i = 0; i < LIGHT_THEMES.length; i++) if (LIGHT_THEMES[i].id === id) return true;
+    return false;
+  }
+  function isDarkThemeId(id) {
+    for (var i = 0; i < DARK_THEMES.length; i++) if (DARK_THEMES[i].id === id) return true;
+    return false;
   }
 
   // ---------- данные ----------
@@ -76,6 +68,21 @@
       if (s && typeof s === 'object') {
         var out = Object.assign(blank(), s);
         out.settings = Object.assign(defaultSettings(), s.settings || {});
+        // миграция старой настройки theme (одна тема из списка) на режим + светлую/тёмную + стекло
+        var stg = out.settings;
+        if (stg.theme) {
+          var oldT = String(stg.theme);
+          if (oldT === 'glass') { stg.glass = true; stg.themeMode = 'light'; }
+          else if (oldT === 'glassdark') { stg.glass = true; stg.themeMode = 'dark'; }
+          else if (oldT === 'system') stg.themeMode = 'system';
+          else if (isLightThemeId(oldT)) { stg.themeMode = 'light'; stg.lightTheme = oldT; }
+          else if (isDarkThemeId(oldT)) { stg.themeMode = 'dark'; stg.darkTheme = oldT; }
+          delete stg.theme;
+        }
+        delete stg.appIcon;
+        if (['system', 'light', 'dark'].indexOf(stg.themeMode) < 0) stg.themeMode = 'system';
+        if (!isLightThemeId(stg.lightTheme)) stg.lightTheme = 'light';
+        if (!isDarkThemeId(stg.darkTheme)) stg.darkTheme = 'dark';
         delete out.settings.hiddenLessons;
         if (!Array.isArray(out.settings.hiddenSubjects)) out.settings.hiddenSubjects = [];
         if (!out.rooms || typeof out.rooms !== 'object' || Array.isArray(out.rooms)) out.rooms = {};
@@ -115,7 +122,7 @@
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  var ui = { tab: 'schedule', date: isoDate(0), q: '', viewCls: '', flash: null, showPastHw: false, gradeFilter: { mode: 'all', date: '' } };
+  var ui = { tab: 'schedule', date: isoDate(0), q: '', viewCls: '', flash: null, showPastHw: false, gradeFilter: { mode: 'all', date: '' }, settingsSub: null };
   var lastTab = '';
   (function () {
     var t = isoDate(0), ds = loadedDates();
@@ -231,30 +238,49 @@
   function systemDark() {
     return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   }
-  function isNightTheme(id) {
-    var t = themeById(id || state.settings.theme || 'system');
-    if (t.kind === 'auto') return systemDark();
-    return t.kind === 'night';
+  // какая тема активна сейчас: режим + выбранные светлая/тёмная
+  function activeThemeId() {
+    var st = state.settings;
+    var mode = st.themeMode || 'system';
+    var dark = mode === 'dark' || (mode === 'system' && systemDark());
+    if (dark) return isDarkThemeId(st.darkTheme) ? st.darkTheme : 'dark';
+    return isLightThemeId(st.lightTheme) ? st.lightTheme : 'light';
   }
+  function isNightTheme(id) { return isDarkThemeId(id || activeThemeId()); }
   function resolveAppTheme() { return isNightTheme() ? 'dark' : 'light'; }
   // что передать виджету: light | dark | system (system — виджет сам смотрит тему телефона)
   function widgetThemeMode() {
     var w = state.settings.widgetTheme || 'app';
     if (w === 'app') {
-      var t = themeById(state.settings.theme || 'system');
-      if (t.kind === 'auto') return 'system';
-      return t.kind === 'night' ? 'dark' : 'light';
+      var mode = state.settings.themeMode || 'system';
+      return mode === 'system' ? 'system' : mode;
     }
     return w;
   }
   function applyTheme() {
-    var t = themeById(state.settings.theme || 'system');
+    var id = activeThemeId();
     var root = document.documentElement;
-    if (t.id === 'system') root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', t.id);
-    var dark = isNightTheme(t.id);
+    root.setAttribute('data-theme', id);
+    root.classList.toggle('glass', !!state.settings.glass);
+    var dark = isDarkThemeId(id);
     var meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) meta.setAttribute('content', t.kind === 'auto' ? 'light dark' : (dark ? 'dark' : 'light'));
+    if (meta) meta.setAttribute('content', dark ? 'dark' : 'light');
+  }
+  // плавная смена темы через View Transitions API (если браузер поддерживает)
+  var vtBusy = false;
+  function withTransition(fn) {
+    if (document.startViewTransition && !vtBusy) {
+      try {
+        vtBusy = true;
+        var tr = document.startViewTransition(function () {
+          try { fn(); } finally { vtBusy = false; }
+        });
+        if (tr && tr.ready && tr.ready.catch) tr.ready.catch(function () { vtBusy = false; });
+        if (tr && tr.finished && tr.finished.catch) tr.finished.catch(function () { vtBusy = false; });
+        return;
+      } catch (e) { vtBusy = false; }
+    }
+    fn();
   }
   function isNow(l) {
     var d = new Date();
@@ -895,26 +921,6 @@
     }, 250);
   }
 
-  // ---------- смена иконки приложения (Android activity-alias) ----------
-  function appIconPlugin() {
-    var C = window.Capacitor;
-    if (!C) return null;
-    if (C.Plugins && C.Plugins.AppIcon) return C.Plugins.AppIcon;
-    var native = (C.getPlatform && C.getPlatform() !== 'web') || window.androidBridge;
-    if (native && typeof C.registerPlugin === 'function') {
-      try { return C.registerPlugin('AppIcon'); } catch (e) { /* нет плагина */ }
-    }
-    return null;
-  }
-  var AI = appIconPlugin();
-  function applyAppIcon(id) {
-    if (!AI) return false;
-    try {
-      Promise.resolve(AI.setIcon({ icon: id || 'default' })).catch(function () { /* пусто */ });
-      return true;
-    } catch (e) { return false; }
-  }
-
   // ---------- Сетевой Город ----------
   function mondayOf(iso) {
     var wd = weekdayOf(iso);
@@ -1356,22 +1362,16 @@
         desc ? h('div', { class: 'muted' }, desc) : null),
       h('input', { id: id, type: 'checkbox', class: 'tg', checked: checked ? 'checked' : false, onchange: onchange }));
   }
-  function viewSettings(root) {
+  // отдельный подраздел «Уроки» внутри «Ещё»
+  function viewLessonSettings(root) {
+    root.appendChild(h('button', {
+      type: 'button', class: 'backbtn',
+      onclick: function () { ui.settingsSub = null; render(); }
+    }, '‹ Назад'));
     if (ui.settingsMsg) {
       root.appendChild(h('div', { class: 'msg ' + ui.settingsMsg.cls }, ui.settingsMsg.text));
       ui.settingsMsg = null;
     }
-
-    // Дневник
-    root.appendChild(h('h2', null, 'Дневник'));
-    root.appendChild(diaryChooser());
-
-    // Сетевой Город
-    root.appendChild(h('h2', null, 'Сетевой Город'));
-    sgoSection(root);
-
-    // Уроки
-    root.appendChild(h('h2', null, 'Уроки'));
 
     var lsnCard = h('div', { class: 'card' });
     lsnCard.appendChild(toggleRow('Напоминать о начале урока', 'Пуш придёт перед каждым уроком вашего класса',
@@ -1471,6 +1471,32 @@
         var lines = bellsTa.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
         if (lines.length) { state.bells = lines; save(); alert('Сохранено'); }
       })));
+  }
+  function viewSettings(root) {
+    if (ui.settingsSub === 'lessons') { viewLessonSettings(root); return; }
+    if (ui.settingsMsg) {
+      root.appendChild(h('div', { class: 'msg ' + ui.settingsMsg.cls }, ui.settingsMsg.text));
+      ui.settingsMsg = null;
+    }
+
+    // Дневник
+    root.appendChild(h('h2', null, 'Дневник'));
+    root.appendChild(diaryChooser());
+
+    // Сетевой Город
+    root.appendChild(h('h2', null, 'Сетевой Город'));
+    sgoSection(root);
+
+    // Уроки — отдельный подраздел
+    root.appendChild(h('div', { class: 'card navcard' },
+      h('button', {
+        type: 'button', class: 'navrow',
+        onclick: function () { ui.settingsSub = 'lessons'; render(); }
+      },
+        h('span', { class: 'navrow-main' },
+          h('b', null, 'Уроки'),
+          h('span', { class: 'muted' }, 'Напоминания, скрытие уроков, кабинеты, время уроков')),
+        h('span', { class: 'navrow-arrow', 'aria-hidden': 'true' }, '›'))));
 
     // Уведомления
     root.appendChild(h('h2', null, 'Уведомления'));
@@ -1500,24 +1526,57 @@
 
     // Внешний вид
     root.appendChild(h('h2', null, 'Внешний вид'));
-    var curTheme = state.settings.theme || 'system';
-    var wTheme = state.settings.widgetTheme || 'app';
+    var stg = state.settings;
+    var modeCur = stg.themeMode || 'system';
+    var wTheme = stg.widgetTheme || 'app';
     var wThemeOpts = [['app', 'Как в приложении'], ['light', 'Светлая'], ['dark', 'Тёмная'], ['system', 'Как в системе']];
+    var modeOpts = [['system', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']];
+    function themeSwitch(key, id) {
+      if (stg[key] === id) return;
+      withTransition(function () {
+        stg[key] = id; save(); applyTheme(); render();
+      });
+    }
+    function themeCard(t, key) {
+      var cur = stg[key];
+      return h('button', {
+        type: 'button', class: 'theme-card' + (cur === t.id ? ' on' : ''),
+        'aria-label': 'Тема ' + t.name,
+        onclick: function () { themeSwitch(key, t.id); }
+      },
+        h('span', { class: 'theme-preview', style: 'background:' + t.sw.bg + ';' },
+          h('span', { class: 'tp-card', style: 'background:' + t.sw.card + ';' }),
+          h('span', { class: 'tp-accent', style: 'background:' + t.sw.accent + ';' })),
+        h('span', { class: 'theme-name' }, t.name),
+        t.hint ? h('span', { class: 'theme-kind' }, t.hint) : null);
+    }
     root.appendChild(h('div', { class: 'card' },
-      h('b', null, 'Тема приложения'),
-      h('div', { class: 'theme-grid' }, THEMES.map(function (t) {
+      h('b', null, 'Режим'),
+      h('div', { class: 'chips2 mode-pills' }, modeOpts.map(function (o) {
         return h('button', {
-          type: 'button', class: 'theme-card' + (curTheme === t.id ? ' on' : ''),
-          'aria-label': 'Тема ' + t.name,
-          onclick: function () { state.settings.theme = t.id; save(); applyTheme(); render(); }
-        },
-          h('span', { class: 'theme-preview', style: 'background:' + t.sw.bg + ';' },
-            h('span', { class: 'tp-card', style: 'background:' + t.sw.card + ';' }),
-            h('span', { class: 'tp-accent', style: 'background:' + t.sw.accent + ';' })),
-          h('span', { class: 'theme-name' }, t.name),
-          h('span', { class: 'theme-kind' }, t.kindLabel));
+          type: 'button', class: 'pill' + (modeCur === o[0] ? ' on' : ''),
+          onclick: function () {
+            if ((stg.themeMode || 'system') === o[0]) return;
+            withTransition(function () {
+              stg.themeMode = o[0]; save(); applyTheme(); render();
+            });
+          }
+        }, o[1]);
       })),
-      h('p', { class: 'muted' }, '10 тем: тёплая для глаз, ночная синяя, жидкое стекло (день и ночь), Вайс-Сити в стиле GTA 6, лесная, графит и другие.'),
+      h('p', { class: 'muted' }, '«Как в системе» — днём включается выбранная светлая тема, вечером тёмная.'),
+      h('div', { class: 'setsep' }),
+      h('b', null, 'Светлая тема'),
+      h('div', { class: 'theme-grid cols3' }, LIGHT_THEMES.map(function (t) { return themeCard(t, 'lightTheme'); })),
+      h('div', { class: 'setsep' }),
+      h('b', null, 'Тёмная тема'),
+      h('div', { class: 'theme-grid' }, DARK_THEMES.map(function (t) { return themeCard(t, 'darkTheme'); })),
+      h('div', { class: 'setsep' }),
+      toggleRow('Жидкое стекло', 'Эффект жидкого стекла: преломление и блики на карточках и панели вкладок',
+        !!stg.glass, function (e) {
+          stg.glass = e.target.checked; save();
+          withTransition(function () { applyTheme(); render(); });
+        }),
+      h('p', { class: 'muted' }, 'Эффект накладывается поверх любой выбранной темы. На слабых телефонах может замедлять прокрутку — при необходимости выключите.'),
       h('div', { class: 'setsep' }),
       h('label', { class: 'setlabel' }, 'Тема виджета на рабочем столе'),
       h('select', {
@@ -1525,34 +1584,13 @@
       }, wThemeOpts.map(function (o) {
         return h('option', { value: o[0], selected: wTheme === o[0] }, o[1]);
       })),
-      h('p', { class: 'muted' }, 'Виджет в цветах дневника. «Как в приложении» — повторяет выбранную тему дневника.'),
+      h('p', { class: 'muted' }, 'Виджет в цветах дневника. «Как в приложении» — повторяет выбранный режим и тему дневника.'),
       h('div', { class: 'setsep' }),
       toggleRow('Скрывать кружки с номерами уроков', 'Убрать значок номера урока в расписании',
         state.settings.hideCircles, function (e) {
           state.settings.hideCircles = e.target.checked; save(); render();
         }),
-      h('p', { class: 'muted' }, 'Номера уроков будут видны только текстом в строке времени.'),
-      h('div', { class: 'setsep' }),
-      h('b', null, 'Иконка приложения'),
-      h('div', { class: 'icon-grid' }, APP_ICONS.map(function (ic) {
-        var on = (state.settings.appIcon || 'default') === ic.id;
-        return h('button', {
-          type: 'button', class: 'icon-opt' + (on ? ' on' : ''),
-          'aria-label': 'Иконка ' + ic.name,
-          onclick: function () {
-            state.settings.appIcon = ic.id; save();
-            if (applyAppIcon(ic.id)) {
-              ui.settingsMsg = { cls: 'ok', text: 'Иконка «' + ic.name + '» выбрана. Если на рабочем столе осталась старая — подождите пару секунд или перезагрузите телефон.' };
-            } else {
-              ui.settingsMsg = { cls: '', text: 'Смена иконки работает только в приложении на Android.' };
-            }
-            render();
-          }
-        },
-          h('span', { class: 'appicon', style: 'background:' + ic.bg + ';color:' + ic.fg + ';border-color:' + ic.lines + ';' }, 'Д'),
-          h('span', { class: 'icon-name' }, ic.name));
-      })),
-      h('p', { class: 'muted' }, 'Значок приложения на рабочем столе телефона (работает в приложении на Android).')));
+      h('p', { class: 'muted' }, 'Номера уроков будут видны только текстом в строке времени.')));
     root.appendChild(h('div', { class: 'card' },
       h('b', null, 'Виджеты на рабочем столе'),
       h('p', { class: 'muted' }, 'Добавьте виджет «Дневник» на рабочий стол телефона: вариант в 1 ряд (4×1–5×1) — ближайший и следующий урок с обратным отсчётом, и в 2 ряда (4×2–5×2) — все уроки дня по слотам. Данные обновляются из дневника.')));
@@ -1574,6 +1612,7 @@
   };
   function go(tab) {
     if (!VIEWS[tab]) tab = 'schedule';
+    if (tab !== 'settings') ui.settingsSub = null;
     ui.tab = tab; render();
   }
   var tabBtns = document.querySelectorAll('#tabs button');
@@ -1595,18 +1634,22 @@
       return;
     }
     tabs.style.display = '';
-    document.getElementById('title').textContent = TITLES[ui.tab];
+    document.getElementById('title').textContent = (ui.tab === 'settings' && ui.settingsSub === 'lessons') ? 'Уроки' : TITLES[ui.tab];
     for (var i = 0; i < tabBtns.length; i++) {
       tabBtns[i].classList.toggle('active', tabBtns[i].getAttribute('data-tab') === ui.tab);
     }
     var frag = document.createDocumentFragment();
     VIEWS[ui.tab](frag);
     root.appendChild(frag);
-    syncWidget();
     root.scrollTop = keepTop;
+    syncWidget();
   }
   Array.prototype.forEach.call(tabBtns, function (b) {
-    b.addEventListener('click', function () { go(b.getAttribute('data-tab')); });
+    b.addEventListener('click', function () {
+      var t = b.getAttribute('data-tab');
+      if (t === 'settings') ui.settingsSub = null;
+      go(t);
+    });
   });
   if (LN && LN.addListener) {
     try {
