@@ -90,6 +90,13 @@
         // в старых установках флага «первый запуск» нет — считаем, что экран входа уже пройден
         if (s.onboarded == null) out.onboarded = !!(out.sgo || out.sgoCreds || out.seeded);
         if (typeof out.diary !== 'string' || !out.diary) out.diary = 'sgo';
+        // другие дневники удалены — остаётся только Сетевой Город
+        if (out.diary !== 'sgo') {
+          out.diary = 'sgo';
+          out.sgo = null;
+          out.sgoCreds = null;
+        }
+        delete out.credsByDiary;
         return out;
       }
     } catch (e) { /* пусто */ }
@@ -1057,17 +1064,11 @@
     return DIARY_SYSTEMS[0];
   }
   function diaryName() { return diarySystem().name; }
-  function diaryAdapter() {
-    var id = diaryId();
-    if (id !== 'sgo' && window.DIARIES && window.DIARIES[id]) return window.DIARIES[id];
-    return null;
-  }
   function sgoRemembered() {
     var c = state.sgoCreds;
     if (!c || !c.login || !c.password) return null;
     if (c.diary && c.diary !== diaryId()) return null;
-    if (diaryId() === 'sgo' && !c.schoolId) return null;
-    if (diaryId() === 'eljur' && !c.vendor) return null;
+    if (!c.schoolId) return null;
     return c;
   }
   function sgoAutoLogin(cb) {
@@ -1078,19 +1079,11 @@
       cb(new Error('Не удалось войти в «' + sys.name + '» автоматически — войдите заново.'));
       return;
     }
-    var ad = diaryAdapter();
-    var p;
-    if (diaryId() === 'sgo') {
-      p = SGO.login({ baseUrl: c.baseUrl, schoolId: c.schoolId, login: c.login, password: c.password }).then(function (info) {
-        info.schoolId = c.schoolId;
-        info.schoolName = c.schoolName || '';
-        return info;
-      });
-    } else if (ad) {
-      p = ad.login(c);
-    } else {
-      p = Promise.reject(new Error('Автоматический вход для «' + sys.name + '» пока недоступен'));
-    }
+    var p = SGO.login({ baseUrl: c.baseUrl, schoolId: c.schoolId, login: c.login, password: c.password }).then(function (info) {
+      info.schoolId = c.schoolId;
+      info.schoolName = c.schoolName || '';
+      return info;
+    });
     p.then(function (info) {
       var prev = state.sgo || {};
       if (!info.schoolName && prev.schoolName) info.schoolName = prev.schoolName;
@@ -1122,18 +1115,12 @@
       cb(new Error('Сначала войдите в дневник «' + sys.name + '»')); return;
     }
     var weeks = sgoWeeks();
-    var p;
-    if (diaryId() === 'sgo') {
-      p = Promise.all(weeks.map(function (ws) {
-        return SGO.diary({
-          token: s.token, baseUrl: s.baseUrl, studentId: s.studentId, yearId: s.yearId,
-          weekStart: ws, weekEnd: addDays(ws, 6)
-        });
-      }));
-    } else {
-      var ad = diaryAdapter();
-      p = ad ? ad.diaryWeeks(s, weeks) : Promise.reject(new Error('Дневник «' + sys.name + '» пока не поддерживается'));
-    }
+    var p = Promise.all(weeks.map(function (ws) {
+      return SGO.diary({
+        token: s.token, baseUrl: s.baseUrl, studentId: s.studentId, yearId: s.yearId,
+        weekStart: ws, weekEnd: addDays(ws, 6)
+      });
+    }));
     p.then(function (list) { cb(null, list); }).catch(function (e) {
       if (canRelogin && sgoSessionExpired(e) && sgoRemembered()) {
         sgoAutoLogin(function (err) {
@@ -1500,109 +1487,7 @@
       try { window.open(url, '_blank'); } catch (e2) { /* пусто */ }
     }
   }
-  function diarySiteUrl(id, inputs) {
-    if (id === 'sgo') return 'https://sgo.cit73.ru/';
-    if (id === 'eljur') {
-      var v = inputs && inputs.vendor ? inputs.vendor.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/\.eljur\.ru$/, '') : '';
-      return v ? 'https://' + v + '.eljur.ru/' : 'https://eljur.ru/login';
-    }
-    if (id === 'dnevnik') return 'https://login.dnevnik.ru/login/';
-    if (id === 'mesh') return 'https://school.mos.ru/';
-    if (id === 'bars') {
-      var u = inputs && inputs.site ? inputs.site.value.trim() : '';
-      if (u) { if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return u; }
-      return 'https://aggregator.edu.bars.group/my_diary';
-    }
-    return '';
-  }
-  // общая форма входа для дневников с API (ЭлЖур, Дневник.ру)
-  function simpleDiaryLoginForm(ad, onLogged) {
-    var saved = state.sgoCreds || {};
-    var inputs = {};
-    var box = h('div', { class: 'sgo-form' });
-    ad.fields.forEach(function (f) {
-      var inp = h('input', {
-        type: f.type === 'password' ? 'password' : 'text',
-        value: saved[f.name] || '',
-        placeholder: f.placeholder || f.label || '',
-        autocapitalize: 'none',
-        autocomplete: f.name === 'password' ? 'current-password' : 'username'
-      });
-      inputs[f.name] = inp;
-      box.appendChild(inp);
-    });
-    var rememberCb = h('input', { id: 'dRemember', type: 'checkbox', checked: 'checked' });
-    box.appendChild(h('label', { class: 'remember-row', for: 'dRemember' }, rememberCb, h('span', null, 'Запомнить логин и пароль')));
-    var status = h('div', { class: 'msg' });
-    var enter = h('button', { type: 'button', class: 'btn' }, 'Войти');
-    enter.addEventListener('click', function () {
-      var creds = { diary: ad.id };
-      for (var i = 0; i < ad.fields.length; i++) {
-        var f = ad.fields[i];
-        var val = inputs[f.name].value;
-        if (f.name !== 'password') val = val.trim();
-        creds[f.name] = val;
-        if (f.required && !val) {
-          status.className = 'msg err';
-          status.textContent = 'Заполните поле: ' + (f.label || f.name);
-          return;
-        }
-      }
-      enter.disabled = true;
-      status.className = 'msg'; status.textContent = 'Вход…';
-      ad.login(creds).then(function (info) {
-        info.synced = '';
-        state.sgo = info;
-        state.sgoCreds = rememberCb.checked ? Object.assign({ diary: ad.id }, creds) : null;
-        sgoAutoFailAt = 0;
-        save();
-        if (onLogged) onLogged(info);
-      }).catch(function (e) {
-        enter.disabled = false;
-        status.className = 'msg err';
-        status.textContent = (e && e.message) || 'Не удалось войти';
-      });
-    });
-    box.appendChild(enter);
-    box.appendChild(status);
-    box.appendChild(h('p', { class: 'muted' }, 'Если вход не сработал, откройте сайт дневника и войдите там.'));
-    box.appendChild(btn('Открыть сайт для входа', 'ghost', function () { openSite(diarySiteUrl(ad.id, inputs)); }));
-    return box;
-  }
-  // дневники без API (МЭШ, БАРС): пока только открытие сайта для входа
-  function siteOnlyLoginForm() {
-    var id = diaryId();
-    var sys = diarySystem();
-    var saved = state.sgoCreds || {};
-    var box = h('div', { class: 'sgo-form' });
-    box.appendChild(h('p', { class: 'muted' },
-      'Автоматический вход для «' + sys.name + '» ещё в разработке. Пока откройте сайт дневника и войдите там — приложение продолжит работать без синхронизации.'));
-    var inputs = {};
-    if (id === 'bars') {
-      var inp = h('input', {
-        type: 'text', value: saved.site || '',
-        placeholder: 'Адрес сайта школы, например https://...',
-        onchange: function (e) {
-          state.sgoCreds = { diary: 'bars', site: e.target.value.trim() };
-          save();
-        }
-      });
-      inputs.site = inp;
-      box.appendChild(inp);
-      box.appendChild(h('p', { class: 'muted' }, 'Адрес своего дневника БАРС можно найти на aggregator.edu.bars.group/my_diary.'));
-    }
-    box.appendChild(btn('Открыть сайт для входа', '', function () { openSite(diarySiteUrl(id, inputs)); }));
-    return box;
-  }
-  function diaryLoginForm(onLogged) {
-    if (diaryId() === 'sgo') return sgoLoginForm(onLogged);
-    var ad = diaryAdapter();
-    if (ad && ad.login) return simpleDiaryLoginForm(ad, onLogged);
-    return siteOnlyLoginForm();
-  }
   function openDiaryWindow() {
-    var sys = diarySystem();
-    var id = diaryId();
     var bg = h('div', { class: 'modal-bg' });
     function close() { if (bg.parentNode) bg.parentNode.removeChild(bg); }
     function afterLogin(info) {
@@ -1612,19 +1497,15 @@
       sgoSyncAll(function (err, r) {
         ui.sgoFlash = err
           ? { cls: 'err', text: 'Вошли, но данные не загрузились: ' + (err.message || err) }
-          : { cls: 'ok', text: 'Загружено (' + sys.name + '): уроков — ' + r.lessons + ', оценок — ' + r.grades + ', заданий — ' + r.homework + '.' };
+          : { cls: 'ok', text: 'Загружено: уроков — ' + r.lessons + ', оценок — ' + r.grades + ', заданий — ' + r.homework + '.' };
         render(); scheduleNotifications();
       });
     }
-    var intro;
-    if (id === 'sgo') intro = 'Найдите свою школу и введите логин и пароль от Сетевого Города. Логин и пароль сохраняются на устройстве, чтобы не вводить их каждый раз.';
-    else if (id === 'eljur') intro = 'Укажите код школы в ЭлЖур (поддомен адреса, например school-msu или sch1234) или полный адрес сайта школы, затем логин и пароль. Логин и пароль сохраняются на устройстве.';
-    else if (id === 'dnevnik') intro = 'Введите логин и пароль от Дневник.ру (dnevnik.ru). Логин и пароль сохраняются на устройстве, чтобы не вводить их каждый раз.';
-    else intro = 'Откройте сайт дневника для входа.';
+    var intro = 'Найдите свою школу и введите логин и пароль от Сетевого Города. Логин и пароль сохраняются на устройстве, чтобы не вводить их каждый раз.';
     bg.appendChild(h('div', { class: 'modal' },
-      h('h3', null, 'Вход: ' + sys.name),
+      h('h3', null, 'Вход: Сетевой Город'),
       h('p', { class: 'muted' }, intro),
-      diaryLoginForm(afterLogin),
+      sgoLoginForm(afterLogin),
       h('button', { type: 'button', class: 'btn ghost', onclick: close }, 'Закрыть')));
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     document.body.appendChild(bg);
@@ -1632,11 +1513,7 @@
 
   // ---------- выбор электронного дневника ----------
   var DIARY_SYSTEMS = [
-    { id: 'sgo', name: 'Сетевой Город', desc: 'Сетевой Город. Образование (sgo.cit73.ru и другие регионы) — вход по логину и паролю', available: true },
-    { id: 'eljur', name: 'ЭлЖур', desc: 'Электронный журнал и дневник (eljur.ru) — вход по логину и паролю школы', available: true, beta: true },
-    { id: 'dnevnik', name: 'Дневник.ру', desc: 'Электронный дневник (dnevnik.ru) — вход по логину и паролю', available: true, beta: true },
-    { id: 'mesh', name: 'МЭШ', desc: 'Московская электронная школа (school.mos.ru) — пока вход через сайт', available: true, beta: true },
-    { id: 'bars', name: 'БАРС.Web-электронная школа', desc: 'Региональная электронная школа — пока вход через сайт', available: true, beta: true }
+    { id: 'sgo', name: 'Сетевой Город', desc: 'Сетевой Город. Образование (sgo.cit73.ru и другие регионы) — вход по логину и паролю', available: true }
   ];
   function switchDiary(id) {
     var old = state.diary || 'sgo';
@@ -1661,7 +1538,7 @@
         h('span', { class: 'diary-opt-main' }, h('b', null, d.name), h('span', { class: 'muted diary-desc' }, d.desc)),
         on ? h('span', { class: 'tag' }, 'выбран') : (d.beta ? h('span', { class: 'tag' }, 'бета') : null)));
     });
-    box.appendChild(h('p', { class: 'muted' }, 'Сетевой Город работает полностью. ЭлЖур и Дневник.ру — в бете (нужен тест на реальных аккаунтах). Для МЭШ и БАРС пока можно открыть сайт для входа.'));
+    box.appendChild(h('p', { class: 'muted' }, 'Сейчас в приложении поддерживается «Сетевой Город». Если вашего электронного дневника нет в списке — напишите разработчику в Telegram.'));
     return box;
   }
 
@@ -1677,7 +1554,7 @@
       h('b', { class: 'login-hero-title' }, 'Добро пожаловать в «Дневник»'),
       h('p', { class: 'muted' }, 'Подключите электронный дневник вашей школы — расписание, оценки и домашние задания будут загружаться автоматически.')));
 
-    root.appendChild(h('h2', null, 'Выберите дневник'));
+    root.appendChild(h('h2', null, 'Электронный дневник'));
     root.appendChild(diaryChooser());
 
     var tgMissingText = 'Привет! Хочу пользоваться приложением «Дневник», но моего электронного дневника нет в списке. Мой дневник (город/регион и сайт): ';
@@ -1686,14 +1563,10 @@
       h('p', { class: 'muted' }, 'Если вашего электронного дневника или региона нет в списке — напишите разработчику в Telegram @' + TG_USER + ', он добавит его в приложение. Заготовка сообщения подставится сама — допишите название дневника и город.'),
       h('a', { class: 'btn ghost', href: tgLink(tgMissingText), target: '_blank', rel: 'noopener', 'aria-label': 'Написать разработчику в Telegram о своём дневнике' }, 'Написать в Telegram @' + TG_USER)));
 
-    var sys = diarySystem();
-    var id = diaryId();
-    root.appendChild(h('h2', null, 'Вход: ' + sys.name));
+    root.appendChild(h('h2', null, 'Вход: Сетевой Город'));
     var box = h('div', { class: 'card' });
-    if (id === 'sgo') box.appendChild(h('p', { class: 'muted' }, 'Найдите свою школу и введите логин и пароль от Сетевого Города. Логин и пароль сохраняются на устройстве, чтобы не вводить их каждый раз.'));
-    else if (id === 'eljur') box.appendChild(h('p', { class: 'muted' }, 'Укажите код школы в ЭлЖур (поддомен адреса, например school-msu или sch1234) или полный адрес сайта школы, затем логин и пароль. Логин и пароль сохраняются на устройстве.'));
-    else if (id === 'dnevnik') box.appendChild(h('p', { class: 'muted' }, 'Введите логин и пароль от Дневник.ру (dnevnik.ru). Логин и пароль сохраняются на устройстве, чтобы не вводить их каждый раз.'));
-    box.appendChild(diaryLoginForm(function (info) {
+    box.appendChild(h('p', { class: 'muted' }, 'Найдите свою школу и введите логин и пароль от Сетевого Города. Логин и пароль сохраняются на устройстве, чтобы не вводить их каждый раз.'));
+    box.appendChild(sgoLoginForm(function (info) {
       state.onboarded = true;
       save();
       ui.tab = 'schedule';
