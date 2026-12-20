@@ -5,8 +5,22 @@
 (function (root) {
   'use strict';
 
-  var BASE = 'https://sgo.cit73.ru/webapi';
+  var DEFAULT_BASE = 'https://sgo.cit73.ru/webapi';
+  var BASE = DEFAULT_BASE;
   var cookie = '';
+
+  // любую запись адреса (домен, полный URL, с /webapi или без) приводим к виду https://host/webapi
+  function parseBase(input) {
+    var s = String(input == null ? '' : input).trim();
+    if (!s) return DEFAULT_BASE;
+    if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+    s = s.replace(/\/+$/, '');
+    if (/\/webapi$/i.test(s)) return s;
+    return s + '/webapi';
+  }
+  function originOf(base) {
+    return String(base || DEFAULT_BASE).replace(/\/webapi\/?$/i, '') + '/';
+  }
 
   // ---------- MD5 (hex) ----------
   function md5bin(str) {
@@ -86,10 +100,11 @@
 
   function request(method, path, opt) {
     opt = opt || {};
-    var url = BASE + path;
+    var base = opt.base || BASE;
+    var url = base + path;
     var headers = {
       'Accept': 'application/json, text/plain, */*',
-      'Referer': 'https://sgo.cit73.ru/'
+      'Referer': originOf(base)
     };
     if (cookie) headers['Cookie'] = cookie;
     if (opt.headers) Object.keys(opt.headers).forEach(function (k) { headers[k] = opt.headers[k]; });
@@ -128,14 +143,16 @@
     });
   }
 
-  function ensureLogindata() {
-    return request('GET', '/logindata');
+  function ensureLogindata(base) {
+    return request('GET', '/logindata', { base: base || BASE });
   }
 
-  function searchSchools(name) {
+  function searchSchools(name, baseUrl) {
+    var base = parseBase(baseUrl);
+    BASE = base;
     cookie = '';
-    return ensureLogindata().then(function () {
-      return request('GET', '/schools/search?name=' + encodeURIComponent(name));
+    return ensureLogindata(base).then(function () {
+      return request('GET', '/schools/search?name=' + encodeURIComponent(name), { base: base });
     }).then(function (r) {
       if (r.status !== 200) throw new Error('Поиск школ недоступен (' + r.status + ')');
       return Array.isArray(r.data) ? r.data : [];
@@ -150,10 +167,12 @@
   }
 
   function login(opts) {
+    var base = parseBase(opts.baseUrl);
+    BASE = base;
     cookie = '';
     var token = '';
-    return ensureLogindata().then(function () {
-      return request('POST', '/auth/getdata');
+    return ensureLogindata(base).then(function () {
+      return request('POST', '/auth/getdata', { base: base });
     }).then(function (r) {
       if (r.status !== 200 || !r.data || !r.data.salt) {
         throw new Error('Сервер СГО не вернул данные для входа');
@@ -170,7 +189,7 @@
         pw2: p2
       };
       Object.keys(meta).forEach(function (k) { if (k !== 'salt') form[k] = meta[k]; });
-      return request('POST', '/login', { form: form });
+      return request('POST', '/login', { form: form, base: base });
     }).then(function (r) {
       if (r.status === 409 || r.status === 401) {
         throw new Error((r.data && r.data.message) || 'Неправильный логин или пароль');
@@ -180,7 +199,7 @@
         throw new Error((r.data && r.data.message) || 'Не удалось войти в Сетевой Город');
       }
       token = r.data.at;
-      return request('GET', '/student/diary/init', { headers: { 'at': token } });
+      return request('GET', '/student/diary/init', { headers: { 'at': token }, base: base });
     }).then(function (r) {
       if (r.status !== 200 || !r.data) throw new Error('Не удалось получить данные ученика');
       var d = r.data;
@@ -190,16 +209,17 @@
       if (!studentId) throw new Error('В профиле Сетевого Города не найден ученик');
       var info = {
         token: token,
+        baseUrl: base,
         studentId: studentId,
         studentName: studentName(st),
         className: st.className || st.class || st.classNameShort || d.className || ''
       };
-      return request('GET', '/years/current', { headers: { 'at': token } }).then(function (yr) {
+      return request('GET', '/years/current', { headers: { 'at': token }, base: base }).then(function (yr) {
         var yd = yr.data || {};
         info.yearId = yd.id || d.yearId || d.currentYearId;
         if (!info.yearId) throw new Error('Не найден текущий учебный год');
         info.assignmentTypes = {};
-        return request('GET', '/grade/assignment/types?all=false', { headers: { 'at': token } })
+        return request('GET', '/grade/assignment/types?all=false', { headers: { 'at': token }, base: base })
           .then(function (tr) {
             if (tr.status === 200 && Array.isArray(tr.data)) {
               tr.data.forEach(function (t) {
@@ -213,11 +233,12 @@
   }
 
   function diary(opts) {
+    var base = parseBase(opts.baseUrl);
     var q = '?studentId=' + encodeURIComponent(opts.studentId) +
       '&yearId=' + encodeURIComponent(opts.yearId) +
       '&weekStart=' + encodeURIComponent(opts.weekStart) +
       '&weekEnd=' + encodeURIComponent(opts.weekEnd);
-    return request('GET', '/student/diary' + q, { headers: { 'at': opts.token } }).then(function (r) {
+    return request('GET', '/student/diary' + q, { headers: { 'at': opts.token }, base: base }).then(function (r) {
       if (r.status === 401) throw new Error('Сессия Сетевого Города истекла — войдите заново');
       if (r.status !== 200) throw new Error('Не удалось загрузить расписание (' + r.status + ')');
       return r.data;
@@ -228,6 +249,8 @@
     searchSchools: searchSchools,
     login: login,
     diary: diary,
+    parseBase: parseBase,
+    defaultBase: DEFAULT_BASE,
     _md5: md5bin,
     _cp1251: cp1251
   };
