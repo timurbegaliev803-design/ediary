@@ -148,25 +148,29 @@
 :root[data-theme="vice"] .theme-card.on {
   box-shadow: 0 6px 18px -6px rgba(255, 79, 163, .75);
 }
-/* ---------- «Жидкое стекло»: эффект-переключатель поверх любой темы ----------
-   Техника из проекта evgenya2000/liquid-glass (GitHub): SVG-фильтр с картой
-   смещения (feTurbulence + feDisplacementMap) в backdrop-filter. Если браузер
-   не поддерживает url() в backdrop-filter — остаётся обычное размытие. */
+/* ---------- «Жидкое стекло»: лёгкий эффект-переключатель поверх любой темы ----------
+   Оптимизировано для слабых телефонов: никакого SVG-фильтра смещения и никакого
+   backdrop-filter на карточках. Стекло рисуется полупрозрачными цветами, бликами
+   и статичным градиентом фона (пересчитывается только при смене темы, не при
+   прокрутке). Размытие фона осталось только у модального окна — оно открывается
+   редко и занимает небольшую площадь. */
 :root.glass[data-theme] {
-  --card: rgba(255, 255, 255, .55);
-  --line: rgba(255, 255, 255, .62);
-  --shadow: 0 10px 30px -14px rgba(30, 60, 140, .35), inset 0 1px 0 rgba(255, 255, 255, .55);
+  --card: rgba(255, 255, 255, .58);
+  --line: rgba(255, 255, 255, .68);
+  --shadow: 0 10px 30px -14px rgba(30, 60, 140, .3), inset 0 1px 0 rgba(255, 255, 255, .6);
+  --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, .42) 0%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, .16) 100%);
 }
 :root.glass[data-theme="dark"],
 :root.glass[data-theme="nightblue"],
 :root.glass[data-theme="graphite"],
 :root.glass[data-theme="vice"] {
-  --card: rgba(30, 42, 70, .5);
+  --card: rgba(30, 42, 70, .52);
   --line: rgba(150, 180, 255, .24);
   --shadow: 0 10px 32px -14px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .12);
+  --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, .14) 0%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, .06) 100%);
 }
 :root.glass[data-theme="vice"] {
-  --card: rgba(40, 22, 78, .5);
+  --card: rgba(40, 22, 78, .52);
   --line: rgba(255, 120, 200, .28);
 }
 :root.glass body {
@@ -175,16 +179,21 @@
     radial-gradient(1000px 700px at 110% 10%, var(--bg2) 0%, transparent 58%),
     radial-gradient(900px 600px at 50% 120%, var(--bg2) 0%, transparent 60%),
     var(--bg);
-  background-attachment: fixed;
 }
 :root.glass .card,
-:root.glass #tabs,
 :root.glass .modal {
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: url(#glassFilter) blur(2px);
-  backdrop-filter: url(#glassFilter) blur(2px);
+  background-color: var(--card);
+  background-image: var(--glass-sheen);
   border-color: var(--line);
+}
+:root.glass #tabs {
+  background-color: var(--card);
+  background-image: var(--glass-sheen);
+  border-color: var(--line);
+}
+:root.glass .modal {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 :root.glass input,
 :root.glass select,
@@ -305,7 +314,7 @@ h2 {
 }
 .muted { color: var(--muted); font-size: 13.5px; }
 
-input, select, textarea, button.btn {
+input, select, textarea, button.btn, a.btn {
   font: inherit;
   color: var(--text);
   background: var(--card);
@@ -323,7 +332,7 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 textarea { resize: vertical; }
-button.btn {
+button.btn, a.btn {
   background: linear-gradient(180deg, var(--accent-2), var(--accent));
   color: var(--accent-text);
   border-color: transparent;
@@ -334,14 +343,15 @@ button.btn {
   box-shadow: 0 8px 18px -10px var(--accent);
   transition: transform .08s, filter .15s;
 }
-button.btn:active { transform: scale(.985); filter: brightness(.96); }
-button.btn.ghost {
+a.btn { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
+button.btn:active, a.btn:active { transform: scale(.985); filter: brightness(.96); }
+button.btn.ghost, a.btn.ghost {
   background: var(--card);
   color: var(--accent);
   border-color: var(--line);
   box-shadow: none;
 }
-button.btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
+button.btn.danger, a.btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
 .row { display: flex; gap: 8px; }
 .row > * { flex: 1; min-width: 0; }
 
@@ -563,3 +573,32 @@ body, #top, #tabs, .card, .modal, input, select, textarea, .days button,
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .001ms !important; }
 }
+
+/* ---------- предпросмотр виджетов в настройках ---------- */
+.wprev-wrap { margin: 6px 0 4px; }
+.wprev-cap {
+  font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--muted); margin: 12px 2px 6px;
+}
+.wprev {
+  border: 1px solid #e2e8f2; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 41, .08), 0 8px 18px -12px rgba(15, 23, 41, .28);
+}
+.wprev-short { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; min-height: 56px; }
+.wprev-main { flex: 1; min-width: 0; }
+.wprev-lab { font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.wprev-title { font-size: 16px; font-weight: 700; line-height: 1.2; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wprev-sub { font-size: 11.5px; line-height: 1.25; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wprev-side { text-align: right; flex: none; }
+.wprev-when { font-size: 18px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.wprev-tag { font-size: 11px; line-height: 1.2; margin-top: 1px; }
+.wprev-tall { padding: 8px 12px 10px; }
+.wprev-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.wprev-head b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wprev-head span { font-size: 12px; flex: none; }
+.wprev-slots { display: flex; gap: 4px; margin-top: 8px; }
+.wprev-slot { flex: 1; min-width: 0; border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.wprev-num { font-size: 11px; font-weight: 700; line-height: 1.2; }
+.wprev-subj { font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wprev-time { font-size: 10px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.wprev-empty { font-size: 13px; text-align: center; padding: 14px 0 8px; }
