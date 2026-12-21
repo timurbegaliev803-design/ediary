@@ -4,4 +4,8 @@
     <string name="widget_tall_label">Дневник: уроки дня (в 2 ряда, 4×2–5×2)</string>
     <string name="widget_short_desc">Ближайший урок вашего класса и время</string>
     <string name="widget_tall_desc">Уроки на сегодня или ближайший учебный день</string>
+    <string name="widget_focus_label">Дневник: фокус (2×2)</string>
+    <string name="widget_focus_desc">Ближайший урок крупно: время, предмет и кабинет</string>
+    <string name="widget_strip_label">Дневник: лента дня (4×1)</string>
+    <string name="widget_strip_desc">Уроки дня компактной лентой</string>
 </resources>
