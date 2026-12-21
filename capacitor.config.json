@@ -8,13 +8,3 @@
     }
   }
 }
-{
-  "appId": "com.ediary.app",
-  "appName": "Дневник",
-  "webDir": "www",
-  "plugins": {
-    "CapacitorHttp": {
-      "enabled": true
-    }
-  }
-}
