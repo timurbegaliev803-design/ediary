@@ -28,15 +28,33 @@ jobs:
 
       - name: Install widget sources
         run: |
-          mkdir -p android/app/src/main/java/com/ediary/app
-          cp native/MainActivity.java native/DiaryWidgetPlugin.java native/DiaryWidgetProvider.java native/DiaryWidgetTallProvider.java native/DiaryWidgetFocusProvider.java native/DiaryWidgetStripProvider.java android/app/src/main/java/com/ediary/app/
+          mkdir -p android/app/src/main/java/com/ediary/mafla_17
+          cp native/MainActivity.java native/DiaryWidgetPlugin.java native/DiaryWidgetProvider.java native/DiaryWidgetTallProvider.java native/DiaryWidgetFocusProvider.java native/DiaryWidgetStripProvider.java android/app/src/main/java/com/ediary/mafla_17/
+          sed -i 's/package com.ediary.app;/package com.ediary.mafla_17;/' android/app/src/main/java/com/ediary/mafla_17/*.java
+          sed -i 's/Откройте Дневник/Откройте Мой дневник/g; s/откройте Дневник/откройте Мой дневник/g; s/"ДНЕВНИК"/"МОЙ ДНЕВНИК"/g' android/app/src/main/java/com/ediary/mafla_17/DiaryWidgetProvider.java
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/drawable android/app/src/main/res/xml android/app/src/main/res/values
           cp native/widget_short.xml native/widget_tall.xml native/widget_focus.xml native/widget_strip.xml android/app/src/main/res/layout/
           cp native/widget_bg_light.xml native/widget_bg_dark.xml native/widget_slot_light.xml native/widget_slot_dark.xml android/app/src/main/res/drawable/
           cp native/widget_preview_short.png native/widget_preview_tall.png android/app/src/main/res/drawable/
           cp native/diary_widget_short_info.xml native/diary_widget_tall_info.xml native/diary_widget_focus_info.xml native/diary_widget_strip_info.xml android/app/src/main/res/xml/
           cp native/widget_strings.xml android/app/src/main/res/values/
+          sed -i 's/Дневник:/Мой дневник:/g' android/app/src/main/res/values/widget_strings.xml
           echo "widget sources installed"
+
+      - name: Install app icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
+          cp native/icon/ic_launcher_bg.xml native/icon/ic_launcher_fg.xml android/app/src/main/res/drawable/
+          cp native/icon/ic_launcher.xml native/icon/ic_launcher_round.xml android/app/src/main/res/mipmap-anydpi-v26/
+          python3 - <<'PY'
+          import json, base64, os
+          data = json.load(open('native/icon/icons_b64.json', encoding='utf-8'))
+          for rel, b64 in data.items():
+              p = os.path.join('android/app/src/main/res', rel)
+              os.makedirs(os.path.dirname(p), exist_ok=True)
+              open(p, 'wb').write(base64.b64decode(b64))
+          print('icon PNGs installed')
+          PY
 
       - name: Add notification permissions and widget receivers
         run: |
@@ -47,28 +65,28 @@ jobs:
           if 'android.permission.POST_NOTIFICATIONS' not in s:
               s = s.replace('<application', add + '    <application', 1)
           receivers = (
-              '        <receiver android:name="com.ediary.app.DiaryWidgetProvider" android:exported="true" '
+              '        <receiver android:name="com.ediary.mafla_17.DiaryWidgetProvider" android:exported="true" '
               'android:label="@string/widget_short_label">\n'
               '            <intent-filter>\n'
               '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
               '            </intent-filter>\n'
               '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/diary_widget_short_info" />\n'
               '        </receiver>\n'
-              '        <receiver android:name="com.ediary.app.DiaryWidgetTallProvider" android:exported="true" '
+              '        <receiver android:name="com.ediary.mafla_17.DiaryWidgetTallProvider" android:exported="true" '
               'android:label="@string/widget_tall_label">\n'
               '            <intent-filter>\n'
               '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
               '            </intent-filter>\n'
               '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/diary_widget_tall_info" />\n'
               '        </receiver>\n'
-              '        <receiver android:name="com.ediary.app.DiaryWidgetFocusProvider" android:exported="true" '
+              '        <receiver android:name="com.ediary.mafla_17.DiaryWidgetFocusProvider" android:exported="true" '
               'android:label="@string/widget_focus_label">\n'
               '            <intent-filter>\n'
               '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
               '            </intent-filter>\n'
               '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/diary_widget_focus_info" />\n'
               '        </receiver>\n'
-              '        <receiver android:name="com.ediary.app.DiaryWidgetStripProvider" android:exported="true" '
+              '        <receiver android:name="com.ediary.mafla_17.DiaryWidgetStripProvider" android:exported="true" '
               'android:label="@string/widget_strip_label">\n'
               '            <intent-filter>\n'
               '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
