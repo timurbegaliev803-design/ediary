@@ -464,6 +464,13 @@ button.btn.danger, a.btn.danger { background: var(--bad); color: #fff; box-shado
 .modal h3 { margin: 0 0 10px; font-size: 19px; letter-spacing: -.01em; }
 .sgo-results { max-height: 180px; overflow-y: auto; margin: 0 0 8px; }
 .sgo-results .btn { margin: 0 0 6px; font-weight: 500; text-align: left; }
+.sgo-school-select { width: 100%; margin: 0 0 8px; }
+.sgo-help {
+  margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--card); font-size: 13px; line-height: 1.4;
+}
+.sgo-help ol { margin: 6px 0 0; padding-left: 20px; }
+.sgo-help li { margin: 2px 0; }
 
 .hide-circles .lesson .num { display: none; }
 .tag {
