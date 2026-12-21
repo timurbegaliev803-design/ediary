@@ -1,4 +1,14 @@
 {
+  "appId": "com.ediary.mafla_17",
+  "appName": "Мой дневник",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}
+{
   "appId": "com.ediary.app",
   "appName": "Дневник",
   "webDir": "www",
