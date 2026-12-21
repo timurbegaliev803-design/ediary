@@ -1,5 +1,8 @@
 name: Build APK
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -85,8 +88,8 @@ jobs:
                          "    }\n")
               s = s.replace('android {\n', 'android {\n' + signing, 1)
               s = s.replace('buildTypes {\n', "buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n", 1)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 9', s, count=1)
-          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "0.5.1-beta"', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 10', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY
 
@@ -115,3 +118,25 @@ jobs:
         with:
           name: diary-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish GitHub Release 1.0
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk diary-1.0.apk
+          if gh release view v1.0 >/dev/null 2>&1; then
+            echo "Release v1.0 already exists"
+          else
+            gh release create v1.0 diary-1.0.apk --title "Дневник 1.0" --notes "Первый стабильный релиз приложения «Дневник» 1.0.
+
+Что внутри:
+- Сетевой Город: поиск школы, вход по логину и паролю, сохранение входа, все региональные серверы и свой адрес сайта.
+- Расписание, оценки и домашние задания с автоматической синхронизацией.
+- Напоминания о начале уроков, уведомления об оценках и ДЗ.
+- Виджеты расписания с предпросмотром в системе и в приложении.
+- Темы оформления: светлые и тёмные (включая тёплую для глаз и ночную синюю), эффект «жидкого стекла», переходы.
+- Смена иконок приложения.
+- Поддержка разработчика и пожелания через Telegram @spombl.
+- Оптимизация и исправления."
+          fi
