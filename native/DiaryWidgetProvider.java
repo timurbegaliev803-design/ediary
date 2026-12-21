@@ -92,6 +92,20 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
             } catch (Exception ignored) {
             }
         }
+        int[] focusIds = manager.getAppWidgetIds(new ComponentName(context, DiaryWidgetFocusProvider.class));
+        for (int id : focusIds) {
+            try {
+                updateFocus(context, manager, id);
+            } catch (Exception ignored) {
+            }
+        }
+        int[] stripIds = manager.getAppWidgetIds(new ComponentName(context, DiaryWidgetStripProvider.class));
+        for (int id : stripIds) {
+            try {
+                updateStrip(context, manager, id);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     static void updateWidget(Context context, AppWidgetManager manager, int widgetId, boolean tall) {
@@ -124,6 +138,137 @@ public class DiaryWidgetProvider extends AppWidgetProvider {
             renderShort(rv, pick, p);
         }
         manager.updateAppWidget(widgetId, rv);
+    }
+
+    static JSONObject loadRoot(Context context) {
+        SharedPreferences sp = context.getSharedPreferences(DiaryWidgetPlugin.PREFS, Context.MODE_PRIVATE);
+        String payload = sp.getString(DiaryWidgetPlugin.KEY_PAYLOAD, "");
+        if (payload != null && !payload.isEmpty()) {
+            try {
+                return new JSONObject(payload);
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    static Palette paletteFor(Context context, JSONObject root) {
+        boolean dark = false;
+        if (root != null) {
+            String theme = root.optString("theme", "light");
+            if ("system".equals(theme)) {
+                theme = isSystemDark(context) ? "dark" : "light";
+            }
+            dark = "dark".equals(theme);
+        }
+        return dark ? DARK : LIGHT;
+    }
+
+    static void updateFocus(Context context, AppWidgetManager manager, int widgetId) {
+        RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_focus);
+        rv.setOnClickPendingIntent(R.id.widget_root, launchIntent(context));
+        JSONObject root = loadRoot(context);
+        Palette p = paletteFor(context, root);
+        DayPick pick = new DayPick();
+        if (root != null) {
+            try {
+                pick = pickDay(root.optJSONObject("days"), root.optString("cls", ""));
+            } catch (Exception ignored) {
+            }
+        }
+        rv.setInt(R.id.widget_root, "setBackgroundResource", p.bg);
+        renderFocus(rv, pick, p);
+        manager.updateAppWidget(widgetId, rv);
+    }
+
+    static void renderFocus(RemoteViews rv, DayPick pick, Palette p) {
+        if (!pick.hasData) {
+            setText(rv, R.id.wf_label, "ДНЕВНИК", p.accent, View.VISIBLE);
+            setText(rv, R.id.wf_tag, "", p.muted, View.GONE);
+            setText(rv, R.id.wf_time, "—", p.accent, View.VISIBLE);
+            setText(rv, R.id.wf_title, "Уроков нет", p.text, View.VISIBLE);
+            setText(rv, R.id.wf_sub, "Откройте Дневник, чтобы загрузить расписание", p.muted, View.VISIBLE);
+            return;
+        }
+        setText(rv, R.id.wf_label, pick.focus == null ? "ДЕНЬ" : pick.label, p.accent, View.VISIBLE);
+        setText(rv, R.id.wf_tag, pick.tag, p.muted, pick.tag.isEmpty() ? View.GONE : View.VISIBLE);
+        if (pick.focus == null) {
+            setText(rv, R.id.wf_time, "—", p.accent, View.VISIBLE);
+            setText(rv, R.id.wf_title, "Уроки закончились", p.text, View.VISIBLE);
+            setText(rv, R.id.wf_sub, pick.dateLabel + " · уроков: " + pick.all.size(), p.muted, View.VISIBLE);
+            return;
+        }
+        Slot f = pick.focus;
+        String title = f.subject == null || f.subject.isEmpty() ? "Урок" : f.subject;
+        String when = f.start == null ? "" : f.start;
+        if (f.end != null && !f.end.isEmpty()) {
+            when = when + "–" + f.end;
+        }
+        if (when.isEmpty()) {
+            when = "—";
+        }
+        StringBuilder sub = new StringBuilder();
+        if (f.num > 0) {
+            sub.append(f.num).append(" урок");
+        }
+        if (f.room != null && !f.room.isEmpty()) {
+            if (sub.length() > 0) sub.append(" · ");
+            sub.append("каб. ").append(f.room);
+        }
+        if (pick.clsName != null && !pick.clsName.isEmpty()) {
+            if (sub.length() > 0) sub.append(" · ");
+            sub.append(pick.clsName);
+        }
+        setText(rv, R.id.wf_time, when, p.accent, View.VISIBLE);
+        setText(rv, R.id.wf_title, title, p.text, View.VISIBLE);
+        setText(rv, R.id.wf_sub, sub.toString(), p.muted, View.VISIBLE);
+    }
+
+    static void updateStrip(Context context, AppWidgetManager manager, int widgetId) {
+        RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_strip);
+        rv.setOnClickPendingIntent(R.id.widget_root, launchIntent(context));
+        JSONObject root = loadRoot(context);
+        Palette p = paletteFor(context, root);
+        DayPick pick = new DayPick();
+        if (root != null) {
+            try {
+                pick = pickDay(root.optJSONObject("days"), root.optString("cls", ""));
+            } catch (Exception ignored) {
+            }
+        }
+        rv.setInt(R.id.widget_root, "setBackgroundResource", p.bg);
+        renderStrip(rv, pick, p);
+        manager.updateAppWidget(widgetId, rv);
+    }
+
+    static void renderStrip(RemoteViews rv, DayPick pick, Palette p) {
+        String head = pick.hasData ? pick.dateLabel : "Расписание не загружено";
+        if (pick.hasData && pick.clsName != null && !pick.clsName.isEmpty()) {
+            head = head + " · " + pick.clsName;
+        }
+        setText(rv, R.id.ws_head, head, p.text, View.VISIBLE);
+        int[] slots = { R.id.ws_1, R.id.ws_2, R.id.ws_3, R.id.ws_4 };
+        int[] subs = { R.id.ws_1_subj, R.id.ws_2_subj, R.id.ws_3_subj, R.id.ws_4_subj };
+        int[] times = { R.id.ws_1_time, R.id.ws_2_time, R.id.ws_3_time, R.id.ws_4_time };
+        boolean has = pick.hasData && !pick.all.isEmpty();
+        rv.setViewVisibility(R.id.ws_empty, has ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < slots.length; i++) {
+            if (has && i < pick.all.size()) {
+                Slot s = pick.all.get(i);
+                boolean focus = pick.focus != null && s == pick.focus;
+                rv.setViewVisibility(slots[i], View.VISIBLE);
+                rv.setInt(slots[i], "setBackgroundResource", p.slot);
+                String subj = s.subject == null || s.subject.isEmpty() ? "Урок" : s.subject;
+                setText(rv, subs[i], subj, focus ? p.accent : p.text, 0);
+                String t = s.start == null ? "" : s.start;
+                if (s.num > 0) {
+                    t = s.num + (t.isEmpty() ? "" : " · " + t);
+                }
+                setText(rv, times[i], t, focus ? p.accent : p.muted, 0);
+            } else {
+                rv.setViewVisibility(slots[i], View.GONE);
+            }
+        }
     }
 
     static boolean isSystemDark(Context context) {
