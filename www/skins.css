@@ -1,0 +1,422 @@
+/* Кастомные стили «Дневника»: акценты, скругления, компактный режим, анимации и 4 радикально разных скина. */
+
+/* ---------- предпросмотр скинов и выбор акцента ---------- */
+.skin-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0 6px; }
+.skin-prev {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 46px; border-radius: 10px; padding: 0 8px;
+  border: 1px solid rgba(0, 0, 0, .08);
+}
+.skin-prev-card {
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 26px; border: 2px solid currentColor; border-radius: 4px;
+  font-weight: 800; font-size: 13px; background: rgba(255, 255, 255, .5);
+}
+.skin-prev-dot { width: 16px; height: 16px; border-radius: 50%; }
+.accent-row { display: flex; flex-wrap: wrap; gap: 9px; margin: 8px 0 4px; }
+.accent-sw {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); padding: 0;
+  cursor: pointer; background: conic-gradient(#f43f5e, #f59e0b, #10b981, #3b82f6, #8b5cf6, #f43f5e);
+  box-shadow: inset 0 0 0 2px var(--card);
+}
+.accent-sw.on { outline: 3px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
+
+/* ---------- скругление углов ---------- */
+:root[data-radius="sharp"][data-radius] { --radius: 4px; }
+:root[data-radius="round"][data-radius] { --radius: 26px; }
+:root[data-radius="sharp"][data-radius] #tabs,
+:root[data-radius="sharp"][data-radius] #tabs button,
+:root[data-radius="sharp"][data-radius] .card,
+:root[data-radius="sharp"][data-radius] .modal,
+:root[data-radius="sharp"][data-radius] input,
+:root[data-radius="sharp"][data-radius] select,
+:root[data-radius="sharp"][data-radius] textarea,
+:root[data-radius="sharp"][data-radius] button.btn,
+:root[data-radius="sharp"][data-radius] a.btn,
+:root[data-radius="sharp"][data-radius] .days button,
+:root[data-radius="sharp"][data-radius] .lesson .num,
+:root[data-radius="sharp"][data-radius] .lesson .time,
+:root[data-radius="sharp"][data-radius] .chip,
+:root[data-radius="sharp"][data-radius] .pill,
+:root[data-radius="sharp"][data-radius] .datebar .arrow,
+:root[data-radius="sharp"][data-radius] .theme-card,
+:root[data-radius="sharp"][data-radius] .theme-preview,
+:root[data-radius="sharp"][data-radius] .tp-card,
+:root[data-radius="sharp"][data-radius] .diary-opt,
+:root[data-radius="sharp"][data-radius] .backbtn,
+:root[data-radius="sharp"][data-radius] .msg,
+:root[data-radius="sharp"][data-radius] .tag,
+:root[data-radius="sharp"][data-radius] .navrow,
+:root[data-radius="sharp"][data-radius] .wprev,
+:root[data-radius="sharp"][data-radius] .wprev-slot,
+:root[data-radius="sharp"][data-radius] .skin-prev,
+:root[data-radius="sharp"][data-radius] .skin-prev-card,
+:root[data-radius="sharp"][data-radius] .skin-prev-dot { border-radius: 4px; }
+:root[data-radius="sharp"][data-radius] .tg,
+:root[data-radius="sharp"][data-radius] .tg::after,
+:root[data-radius="sharp"][data-radius] .accent-sw,
+:root[data-radius="sharp"][data-radius] .tp-accent { border-radius: 999px; }
+:root[data-radius="round"][data-radius] #tabs,
+:root[data-radius="round"][data-radius] #tabs button,
+:root[data-radius="round"][data-radius] .days button,
+:root[data-radius="round"][data-radius] .lesson .num,
+:root[data-radius="round"][data-radius] .lesson .time,
+:root[data-radius="round"][data-radius] .chip,
+:root[data-radius="round"][data-radius] .datebar .arrow,
+:root[data-radius="round"][data-radius] .theme-card,
+:root[data-radius="round"][data-radius] .theme-preview,
+:root[data-radius="round"][data-radius] .tp-card,
+:root[data-radius="round"][data-radius] .diary-opt,
+:root[data-radius="round"][data-radius] .backbtn,
+:root[data-radius="round"][data-radius] .msg,
+:root[data-radius="round"][data-radius] .tag,
+:root[data-radius="round"][data-radius] .navrow,
+:root[data-radius="round"][data-radius] .wprev,
+:root[data-radius="round"][data-radius] .wprev-slot,
+:root[data-radius="round"][data-radius] .skin-prev,
+:root[data-radius="round"][data-radius] .skin-prev-card,
+:root[data-radius="round"][data-radius] .skin-prev-dot { border-radius: 20px; }
+:root[data-radius="round"][data-radius] .card,
+:root[data-radius="round"][data-radius] .modal { border-radius: 28px; }
+:root[data-radius="round"][data-radius] input,
+:root[data-radius="round"][data-radius] select,
+:root[data-radius="round"][data-radius] textarea,
+:root[data-radius="round"][data-radius] button.btn,
+:root[data-radius="round"][data-radius] a.btn { border-radius: 18px; }
+
+/* ---------- компактные карточки ---------- */
+:root.compact #top { padding: calc(env(safe-area-inset-top) + 10px) 14px 4px; }
+:root.compact .brand { font-size: 10px; }
+:root.compact #top h1 { font-size: 22px; }
+:root.compact #view { padding: 6px 10px 18px; }
+:root.compact .card { padding: 9px 11px; margin-bottom: 7px; }
+:root.compact .lesson { padding: 8px 10px; gap: 9px; }
+:root.compact .lesson .subj { font-size: 14.5px; }
+:root.compact h2 { margin: 13px 2px 6px; font-size: 11px; }
+:root.compact .muted { font-size: 12.5px; }
+:root.compact .theme-grid,
+:root.compact .skin-grid { gap: 6px; }
+:root.compact #tabs { padding: 4px; margin: 0 8px calc(env(safe-area-inset-bottom) + 5px); }
+:root.compact #tabs button { padding: 5px 4px 4px; }
+
+/* ---------- отключение анимаций и переходов ---------- */
+:root.no-motion *,
+:root.no-motion *::before,
+:root.no-motion *::after { animation: none !important; transition: none !important; }
+:root.no-motion ::view-transition-old(root),
+:root.no-motion ::view-transition-new(root) { animation: none !important; }
+
+/* ============================================================
+   СКИН «МИНИМАЛ» — белый, плоский, тонкие линии, без теней
+   ============================================================ */
+:root[data-skin="minimal"] {
+  color-scheme: light;
+  --bg: #ffffff; --bg2: #f4f4f5; --card: #ffffff;
+  --text: #111113; --muted: #71717a; --line: #e4e4e7;
+  --radius: 6px; --shadow: none;
+  --accent: #111113; --accent-2: #3f3f46;
+  --accent-soft: rgba(17, 17, 19, .07); --accent-text: #ffffff;
+  --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+}
+:root[data-skin="minimal"] body { background: #ffffff; }
+:root[data-skin="minimal"] .brand { color: var(--muted); letter-spacing: .22em; font-weight: 600; }
+:root[data-skin="minimal"] #top h1 { font-size: 24px; font-weight: 600; letter-spacing: -.03em; }
+:root[data-skin="minimal"] #tabs {
+  border-radius: 10px; box-shadow: none; border: 1px solid var(--line); background: #ffffff;
+}
+:root[data-skin="minimal"] #tabs button { border-radius: 6px; }
+:root[data-skin="minimal"] #tabs button.active { background: #111113; color: #ffffff; }
+:root[data-skin="minimal"] .card { border: 1px solid var(--line); border-radius: 6px; box-shadow: none; }
+:root[data-skin="minimal"] h2 { font-size: 11px; letter-spacing: .14em; font-weight: 600; }
+:root[data-skin="minimal"] input,
+:root[data-skin="minimal"] select,
+:root[data-skin="minimal"] textarea,
+:root[data-skin="minimal"] button.btn,
+:root[data-skin="minimal"] a.btn {
+  border-radius: 6px; background: #fafafa; border: 1px solid var(--line); box-shadow: none;
+}
+:root[data-skin="minimal"] button.btn,
+:root[data-skin="minimal"] a.btn { background: #111113; color: #ffffff; border-color: #111113; }
+:root[data-skin="minimal"] button.btn.ghost,
+:root[data-skin="minimal"] a.btn.ghost { background: transparent; color: #111113; border-color: var(--line); }
+:root[data-skin="minimal"] button.btn.danger,
+:root[data-skin="minimal"] a.btn.danger { background: var(--bad); color: #ffffff; border-color: var(--bad); }
+:root[data-skin="minimal"] .pill { border-radius: 6px; }
+:root[data-skin="minimal"] .pill.on { background: #111113; color: #ffffff; border-color: #111113; box-shadow: none; }
+:root[data-skin="minimal"] .lesson { border-radius: 0; border-left: 2px solid #111113; }
+:root[data-skin="minimal"] .lesson.now { background: #f4f4f5; border-color: #111113; }
+:root[data-skin="minimal"] .lesson .num { border-radius: 0; background: transparent; color: #111113; font-weight: 700; }
+:root[data-skin="minimal"] .lesson .time { border-radius: 4px; background: transparent; border: 1px solid var(--line); }
+:root[data-skin="minimal"] .datebar .arrow { border-radius: 6px; box-shadow: none; }
+:root[data-skin="minimal"] .theme-card,
+:root[data-skin="minimal"] .diary-opt { border-radius: 6px; background: #ffffff; }
+:root[data-skin="minimal"] .theme-preview,
+:root[data-skin="minimal"] .tp-card,
+:root[data-skin="minimal"] .skin-prev { border-radius: 4px; }
+:root[data-skin="minimal"] .chip { border-radius: 4px; }
+:root[data-skin="minimal"] .tg { border-radius: 6px; }
+:root[data-skin="minimal"] .tg::after { border-radius: 2px; }
+
+/* ============================================================
+   СКИН «БРУТАЛИЗМ» — жёлтый фон, толстые чёрные рамки, жёсткие тени
+   ============================================================ */
+:root[data-skin="brutal"] {
+  color-scheme: light;
+  --bg: #ffe14a; --bg2: #ffd000; --card: #fffdf5;
+  --text: #000000; --muted: #333333; --line: #000000;
+  --radius: 0px; --shadow: 4px 4px 0 #000000;
+  --accent: #ff4d8d; --accent-2: #ff7aa8;
+  --accent-soft: #7ae7ff; --accent-text: #000000;
+  --ok: #1f9d55; --warn: #ffb000; --bad: #e11d48;
+  --g5: #22c55e; --g4: #84cc16; --g3: #f59e0b; --g2: #ef4444;
+}
+:root[data-skin="brutal"] body {
+  background: #ffe14a;
+  font-family: "Arial Black", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-skin="brutal"] .brand { color: #000000; letter-spacing: 0; font-weight: 800; }
+:root[data-skin="brutal"] #top h1 {
+  font-size: 30px; font-weight: 900; letter-spacing: 0; text-transform: uppercase;
+}
+:root[data-skin="brutal"] #tabs {
+  border: 3px solid #000000; border-radius: 0; box-shadow: 5px 5px 0 #000000; background: #fffdf5;
+}
+:root[data-skin="brutal"] #tabs button {
+  border-radius: 0; color: #000000; font-weight: 800; text-transform: uppercase;
+}
+:root[data-skin="brutal"] #tabs button.active {
+  background: var(--accent-soft); color: #000000; box-shadow: inset 0 0 0 2px #000000;
+}
+:root[data-skin="brutal"] .card {
+  border: 3px solid #000000; border-radius: 0; box-shadow: 5px 5px 0 #000000; background: #fffdf5;
+}
+:root[data-skin="brutal"] h2 {
+  display: inline-block; background: #000000; color: #ffe14a;
+  padding: 3px 8px; margin: 22px 0 10px; font-size: 12px; letter-spacing: .12em;
+}
+:root[data-skin="brutal"] #view h3 {
+  color: #000000; text-transform: uppercase; letter-spacing: .06em;
+}
+:root[data-skin="brutal"] input,
+:root[data-skin="brutal"] select,
+:root[data-skin="brutal"] textarea,
+:root[data-skin="brutal"] button.btn,
+:root[data-skin="brutal"] a.btn {
+  border: 3px solid #000000; border-radius: 0; background: #ffffff;
+  box-shadow: 3px 3px 0 #000000; color: #000000;
+}
+:root[data-skin="brutal"] button.btn,
+:root[data-skin="brutal"] a.btn {
+  background: var(--accent); color: #000000; font-weight: 900; text-transform: uppercase;
+}
+:root[data-skin="brutal"] button.btn.ghost,
+:root[data-skin="brutal"] a.btn.ghost {
+  background: var(--accent-soft); color: #000000; border-color: #000000; box-shadow: 4px 4px 0 #000000;
+}
+:root[data-skin="brutal"] button.btn.danger,
+:root[data-skin="brutal"] a.btn.danger {
+  background: #ef4444; color: #ffffff; border-color: #000000; box-shadow: 4px 4px 0 #000000;
+}
+:root[data-skin="brutal"] .pill {
+  border: 2px solid #000000; border-radius: 0; box-shadow: 2px 2px 0 #000000;
+  background: #ffffff; color: #000000; font-weight: 800;
+}
+:root[data-skin="brutal"] .pill.on { background: var(--accent); color: #000000; box-shadow: none; }
+:root[data-skin="brutal"] .lesson { border: 2px solid #000000; border-radius: 0; }
+:root[data-skin="brutal"] .lesson.now { background: var(--accent-soft); border-color: #000000; }
+:root[data-skin="brutal"] .lesson .num {
+  border: 2px solid #000000; border-radius: 0; background: var(--accent); color: #000000;
+}
+:root[data-skin="brutal"] .lesson .time {
+  background: #ffffff; border: 2px solid #000000; border-radius: 0; color: #000000;
+}
+:root[data-skin="brutal"] .theme-card,
+:root[data-skin="brutal"] .diary-opt,
+:root[data-skin="brutal"] .datebar .arrow {
+  border: 2px solid #000000; border-radius: 0; box-shadow: 2px 2px 0 #000000; background: #ffffff;
+}
+:root[data-skin="brutal"] .theme-card.on {
+  border-color: #000000; box-shadow: 3px 3px 0 #000000; background: var(--accent-soft);
+}
+:root[data-skin="brutal"] .theme-preview,
+:root[data-skin="brutal"] .tp-card,
+:root[data-skin="brutal"] .skin-prev,
+:root[data-skin="brutal"] .skin-prev-card { border-radius: 0; }
+:root[data-skin="brutal"] .chip { border: 2px solid #000000; border-radius: 0; }
+:root[data-skin="brutal"] .tg {
+  border: 2px solid #000000; border-radius: 0; background: #ffffff;
+}
+:root[data-skin="brutal"] .tg::after { border-radius: 0; background: #000000; box-shadow: none; }
+:root[data-skin="brutal"] .tg:checked { background: #39e75f; }
+
+/* ============================================================
+   СКИН «ТЕРМИНАЛ» — чёрный экран, моноширинный шрифт, зелёный неон
+   ============================================================ */
+:root[data-skin="terminal"] {
+  color-scheme: dark;
+  --bg: #050805; --bg2: #07120a; --card: #08130b;
+  --text: #b8ffcf; --muted: #59a873; --line: #1e4a2a;
+  --radius: 0px; --shadow: none;
+  --accent: #39ff88; --accent-2: #8affc1;
+  --accent-soft: rgba(57, 255, 136, .15); --accent-text: #021006;
+  --ok: #39ff88; --warn: #ffe066; --bad: #ff5c7a;
+}
+:root[data-skin="terminal"] body {
+  background: #050805;
+  background-image: repeating-linear-gradient(0deg, rgba(57, 255, 136, .05) 0px, rgba(57, 255, 136, .05) 1px, transparent 1px, transparent 4px);
+  font-family: "Courier New", ui-monospace, Consolas, monospace;
+}
+:root[data-skin="terminal"] .brand { color: #39ff88; letter-spacing: .12em; }
+:root[data-skin="terminal"] .brand::before { content: "> "; }
+:root[data-skin="terminal"] #top h1 {
+  font-size: 22px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #b8ffcf;
+}
+:root[data-skin="terminal"] #tabs {
+  border: 1px solid #1e4a2a; border-radius: 0; background: #08130b; box-shadow: none;
+}
+:root[data-skin="terminal"] #tabs button {
+  border-radius: 0; color: #59a873; font-family: inherit; text-transform: uppercase;
+}
+:root[data-skin="terminal"] #tabs button.active { background: var(--accent); color: #021006; }
+:root[data-skin="terminal"] .card {
+  background: #08130b; border: 1px solid #1e4a2a; border-radius: 0; box-shadow: none;
+}
+:root[data-skin="terminal"] h2 { color: #39ff88; letter-spacing: .08em; }
+:root[data-skin="terminal"] h2::before { content: "## "; }
+:root[data-skin="terminal"] input,
+:root[data-skin="terminal"] select,
+:root[data-skin="terminal"] textarea,
+:root[data-skin="terminal"] button.btn,
+:root[data-skin="terminal"] a.btn {
+  background: #0a1a0e; border: 1px solid #1e4a2a; border-radius: 0; color: #b8ffcf; box-shadow: none;
+}
+:root[data-skin="terminal"] input:focus,
+:root[data-skin="terminal"] select:focus,
+:root[data-skin="terminal"] textarea:focus {
+  border-color: #39ff88; box-shadow: 0 0 0 2px rgba(57, 255, 136, .25);
+}
+:root[data-skin="terminal"] button.btn,
+:root[data-skin="terminal"] a.btn { background: var(--accent); color: #021006; border-color: var(--accent); }
+:root[data-skin="terminal"] button.btn.ghost,
+:root[data-skin="terminal"] a.btn.ghost { background: transparent; color: #39ff88; border-color: #1e4a2a; }
+:root[data-skin="terminal"] button.btn.danger,
+:root[data-skin="terminal"] a.btn.danger { background: #ff5c7a; color: #021006; border-color: #ff5c7a; }
+:root[data-skin="terminal"] .pill {
+  border-radius: 0; background: transparent; border-color: #1e4a2a; color: #b8ffcf;
+}
+:root[data-skin="terminal"] .pill.on {
+  background: var(--accent); color: #021006; border-color: var(--accent); box-shadow: none;
+}
+:root[data-skin="terminal"] .lesson { border: 1px solid #1e4a2a; border-radius: 0; }
+:root[data-skin="terminal"] .lesson.now { background: #0d2415; border-color: #39ff88; }
+:root[data-skin="terminal"] .lesson .num {
+  border: 1px solid #39ff88; border-radius: 0; background: transparent; color: #39ff88;
+}
+:root[data-skin="terminal"] .lesson .time {
+  background: #0a1a0e; border: 1px solid #1e4a2a; border-radius: 0; color: #59a873;
+}
+:root[data-skin="terminal"] .theme-card,
+:root[data-skin="terminal"] .diary-opt,
+:root[data-skin="terminal"] .datebar .arrow {
+  border-radius: 0; background: #0a1a0e; border: 1px solid #1e4a2a; box-shadow: none;
+}
+:root[data-skin="terminal"] .theme-card.on { border-color: #39ff88; box-shadow: 0 0 0 1px #39ff88; }
+:root[data-skin="terminal"] .theme-preview,
+:root[data-skin="terminal"] .tp-card,
+:root[data-skin="terminal"] .skin-prev,
+:root[data-skin="terminal"] .skin-prev-card { border-radius: 0; }
+:root[data-skin="terminal"] .chip { border-radius: 0; }
+:root[data-skin="terminal"] .tg {
+  border: 1px solid #39ff88; border-radius: 4px; background: #0a1a0e;
+}
+:root[data-skin="terminal"] .tg::after { border-radius: 1px; background: #39ff88; box-shadow: none; }
+:root[data-skin="terminal"] .tg:checked { background: #39ff88; }
+:root[data-skin="terminal"] .tg:checked::after { background: #021006; }
+
+/* ============================================================
+   СКИН «БУМАГА» — журнальный: тёплый фон, засечки, тонкие линейки
+   ============================================================ */
+:root[data-skin="paper"] {
+  color-scheme: light;
+  --bg: #f4ead8; --bg2: #efe0c8; --card: #fffaf0;
+  --text: #2b2118; --muted: #7c6a56; --line: #d9c7ad;
+  --radius: 2px; --shadow: 0 1px 0 rgba(43, 33, 24, .08);
+  --accent: #8b2635; --accent-2: #a63a4b;
+  --accent-soft: rgba(139, 38, 53, .1); --accent-text: #fffaf0;
+  --ok: #3f6f4f; --warn: #a15c00; --bad: #9b1c2e;
+}
+:root[data-skin="paper"] body { background: #f4ead8; font-family: Georgia, "Times New Roman", serif; line-height: 1.5; }
+:root[data-skin="paper"] .brand { font-family: "Inter", "Segoe UI", sans-serif; letter-spacing: .24em; font-size: 10px; }
+:root[data-skin="paper"] #top h1 { font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
+:root[data-skin="paper"] #tabs {
+  border: 0; border-top: 2px solid #2b2118; border-bottom: 1px solid #d9c7ad;
+  border-radius: 0; background: #f4ead8; box-shadow: none; margin-left: 0; margin-right: 0; padding: 4px 10px;
+}
+:root[data-skin="paper"] #tabs button {
+  border-radius: 0; font-family: "Inter", "Segoe UI", sans-serif;
+  text-transform: uppercase; letter-spacing: .08em; font-size: 10px;
+}
+:root[data-skin="paper"] #tabs button.active {
+  background: transparent; color: #8b2635; box-shadow: inset 0 -2px 0 #8b2635;
+}
+:root[data-skin="paper"] .card {
+  background: transparent; border: 0; border-top: 1px solid #2b2118; border-bottom: 1px solid #d9c7ad;
+  border-radius: 0; box-shadow: none; padding: 12px 2px;
+}
+:root[data-skin="paper"] h2 {
+  font-family: Georgia, "Times New Roman", serif; text-transform: none; font-size: 17px; font-weight: 700;
+  letter-spacing: 0; color: #2b2118; border-bottom: 1px solid #d9c7ad; padding-bottom: 4px; margin: 24px 0 10px;
+}
+:root[data-skin="paper"] #view h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 700; }
+:root[data-skin="paper"] input,
+:root[data-skin="paper"] select,
+:root[data-skin="paper"] textarea,
+:root[data-skin="paper"] button.btn,
+:root[data-skin="paper"] a.btn {
+  border-radius: 0; background: #fffaf0; border: 1px solid #b9a58a;
+  font-family: "Inter", "Segoe UI", sans-serif;
+}
+:root[data-skin="paper"] button.btn,
+:root[data-skin="paper"] a.btn {
+  background: #2b2118; color: #fffaf0; border-color: #2b2118; box-shadow: none;
+}
+:root[data-skin="paper"] button.btn.ghost,
+:root[data-skin="paper"] a.btn.ghost { background: transparent; color: #2b2118; border-color: #2b2118; }
+:root[data-skin="paper"] button.btn.danger,
+:root[data-skin="paper"] a.btn.danger { background: #9b1c2e; color: #fffaf0; border-color: #9b1c2e; }
+:root[data-skin="paper"] .pill {
+  border-radius: 0; border: 1px solid #b9a58a; background: #fffaf0; font-family: "Inter", "Segoe UI", sans-serif;
+}
+:root[data-skin="paper"] .pill.on { background: #8b2635; border-color: #8b2635; color: #fffaf0; box-shadow: none; }
+:root[data-skin="paper"] .lesson {
+  border: 0; border-bottom: 1px solid #d9c7ad; border-radius: 0; background: transparent; padding: 10px 2px;
+}
+:root[data-skin="paper"] .lesson.now { background: rgba(139, 38, 53, .06); border-color: #8b2635; }
+:root[data-skin="paper"] .lesson .num {
+  border: 1px solid #8b2635; border-radius: 50%; background: transparent; color: #8b2635;
+  font-family: "Inter", "Segoe UI", sans-serif;
+}
+:root[data-skin="paper"] .lesson .time {
+  background: transparent; border: 1px dashed #b9a58a; border-radius: 0;
+}
+:root[data-skin="paper"] .theme-card,
+:root[data-skin="paper"] .diary-opt,
+:root[data-skin="paper"] .datebar .arrow {
+  border-radius: 0; background: #fffaf0; border: 1px solid #b9a58a; box-shadow: none;
+}
+:root[data-skin="paper"] .theme-preview,
+:root[data-skin="paper"] .tp-card,
+:root[data-skin="paper"] .tp-accent,
+:root[data-skin="paper"] .skin-prev,
+:root[data-skin="paper"] .skin-prev-card { border-radius: 0; }
+:root[data-skin="paper"] .chip { border-radius: 0; }
+:root[data-skin="paper"] .tg { border-radius: 0; }
+:root[data-skin="paper"] .tg::after { border-radius: 0; }
+
+/* ---------- акцентные цвета (поверх любого скина и темы) ---------- */
+:root[data-accent="indigo"] { --accent: #2b59d9; --accent-2: #4f7cff; --accent-soft: rgba(43, 89, 217, .12); --accent-text: #ffffff; }
+:root[data-accent="violet"] { --accent: #7c3aed; --accent-2: #9d6bff; --accent-soft: rgba(124, 58, 237, .14); --accent-text: #ffffff; }
+:root[data-accent="emerald"] { --accent: #0f9d6e; --accent-2: #22b986; --accent-soft: rgba(15, 157, 110, .14); --accent-text: #ffffff; }
+:root[data-accent="orange"] { --accent: #e2680b; --accent-2: #ff8a2b; --accent-soft: rgba(226, 104, 11, .14); --accent-text: #ffffff; }
+:root[data-accent="crimson"] { --accent: #d92b5a; --accent-2: #f25880; --accent-soft: rgba(217, 43, 90, .14); --accent-text: #ffffff; }
+:root[data-accent="cyan"] { --accent: #0e8ea8; --accent-2: #22b2cf; --accent-soft: rgba(14, 142, 168, .14); --accent-text: #ffffff; }
