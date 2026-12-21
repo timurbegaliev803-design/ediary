@@ -19,6 +19,7 @@
     return {
       hideCircles: false, notifications: false,
       themeMode: 'system', lightTheme: 'light', darkTheme: 'dark', glass: false,
+      skin: 'classic', accent: 'default', radius: 'normal', compact: false, animations: true,
       widgetTheme: 'app',
       lessonReminders: false, lessonMinutes: 10,
       hiddenSubjects: []
@@ -39,6 +40,23 @@
     { id: 'vice', name: 'Вайс-Сити', hint: 'GTA 6', sw: { bg: '#170c30', card: '#241548', accent: '#ff4fa3' } }
   ];
   var ALL_THEMES = LIGHT_THEMES.concat(DARK_THEMES);
+  // скины оформления: радикально разные стили из skins.css
+  var SKINS = [
+    { id: 'classic', name: 'Классика', hint: 'мягкие карточки', bg: '#f2f5fa', card: '#ffffff', accent: '#2b59d9' },
+    { id: 'minimal', name: 'Минимал', hint: 'плоский, без теней', bg: '#ffffff', card: '#f4f4f5', accent: '#111113' },
+    { id: 'brutal', name: 'Брутализм', hint: 'толстые рамки', bg: '#ffe14a', card: '#fffdf5', accent: '#ff4d8d' },
+    { id: 'terminal', name: 'Терминал', hint: 'моно, зелёный', bg: '#050805', card: '#08130b', accent: '#39ff88' },
+    { id: 'paper', name: 'Бумага', hint: 'журнальный', bg: '#f4ead8', card: '#fffaf0', accent: '#8b2635' }
+  ];
+  var ACCENTS = [
+    { id: 'default', name: 'По теме', color: '' },
+    { id: 'indigo', name: 'Индиго', color: '#2b59d9' },
+    { id: 'violet', name: 'Фиолет', color: '#7c3aed' },
+    { id: 'emerald', name: 'Изумруд', color: '#0f9d6e' },
+    { id: 'orange', name: 'Оранж', color: '#e2680b' },
+    { id: 'crimson', name: 'Вишня', color: '#d92b5a' },
+    { id: 'cyan', name: 'Бирюза', color: '#0e8ea8' }
+  ];
   function themeById(id) {
     for (var i = 0; i < ALL_THEMES.length; i++) if (ALL_THEMES[i].id === id) return ALL_THEMES[i];
     return LIGHT_THEMES[0];
@@ -83,6 +101,11 @@
         if (['system', 'light', 'dark'].indexOf(stg.themeMode) < 0) stg.themeMode = 'system';
         if (!isLightThemeId(stg.lightTheme)) stg.lightTheme = 'light';
         if (!isDarkThemeId(stg.darkTheme)) stg.darkTheme = 'dark';
+        if (!SKINS.some(function (x) { return x.id === stg.skin; })) stg.skin = 'classic';
+        if (!ACCENTS.some(function (x) { return x.id === stg.accent; })) stg.accent = 'default';
+        if (['sharp', 'normal', 'round'].indexOf(stg.radius) < 0) stg.radius = 'normal';
+        if (typeof stg.compact !== 'boolean') stg.compact = false;
+        if (typeof stg.animations !== 'boolean') stg.animations = true;
         delete out.settings.hiddenLessons;
         if (!Array.isArray(out.settings.hiddenSubjects)) out.settings.hiddenSubjects = [];
         if (!out.rooms || typeof out.rooms !== 'object' || Array.isArray(out.rooms)) out.rooms = {};
@@ -268,7 +291,12 @@
     var id = activeThemeId();
     var root = document.documentElement;
     root.setAttribute('data-theme', id);
+    root.setAttribute('data-skin', state.settings.skin || 'classic');
+    root.setAttribute('data-accent', state.settings.accent || 'default');
+    root.setAttribute('data-radius', state.settings.radius || 'normal');
     root.classList.toggle('glass', !!state.settings.glass);
+    root.classList.toggle('compact', !!state.settings.compact);
+    root.classList.toggle('no-motion', state.settings.animations === false);
     var dark = isDarkThemeId(id);
     var meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) meta.setAttribute('content', dark ? 'dark' : 'light');
@@ -276,7 +304,7 @@
   // плавная смена темы через View Transitions API (если браузер поддерживает)
   var vtBusy = false;
   function withTransition(fn) {
-    if (document.startViewTransition && !vtBusy) {
+    if (state.settings.animations !== false && document.startViewTransition && !vtBusy) {
       try {
         vtBusy = true;
         var tr = document.startViewTransition(function () {
@@ -953,7 +981,7 @@
   }
   // повторяет выбор дня из DiaryWidgetProvider.pickDay
   function widgetPickDay() {
-    var pick = { hasData: false, dateLabel: '', tag: '', all: [], focus: null };
+    var pick = { hasData: false, dateLabel: '', tag: '', label: 'ДНЕВНИК', all: [], focus: null };
     var now = new Date();
     var nowMin = now.getHours() * 60 + now.getMinutes();
     var today = isoDate(0);
@@ -967,9 +995,10 @@
         if (sm >= 0 && sm <= nowMin && (em < 0 || nowMin < em)) running = s;
         if (!upcoming && sm > nowMin) upcoming = s;
       });
-      if (running) { pick.focus = running; pick.tag = 'идёт'; return pick; }
+      if (running) { pick.focus = running; pick.label = 'СЕЙЧАС ИДЁТ'; pick.tag = 'идёт'; return pick; }
       if (upcoming) {
         pick.focus = upcoming;
+        pick.label = 'СЛЕДУЮЩИЙ УРОК';
         var sm2 = widgetMinOf(upcoming.start);
         pick.tag = sm2 >= 0 ? widgetHm(sm2 - nowMin) : '';
         return pick;
@@ -982,6 +1011,7 @@
       if (!dl.length) continue;
       pick.all = dl; pick.focus = dl[0]; pick.hasData = true;
       pick.dateLabel = widgetShortDate(date, d === 1 ? 'Завтра' : '');
+      pick.label = d === 1 ? 'ЗАВТРА · ПЕРВЫЙ УРОК' : 'СЛЕДУЮЩИЙ УЧЕБНЫЙ ДЕНЬ';
       pick.tag = d === 1 ? 'завтра' : '';
       return pick;
     }
@@ -1037,6 +1067,55 @@
         h('span', { class: 'wprev-time', style: 'color:' + pal.muted + ';' }, s.start || '')));
     });
     box.appendChild(slots);
+    return box;
+  }
+  function widgetPreviewFocus(pick, pal) {
+    var box = h('div', { class: 'wprev wprev-focus', style: 'background:' + pal.bg + ';border-color:' + pal.border + ';color:' + pal.text + ';' });
+    var lbl = !pick.hasData ? 'ДНЕВНИК' : (!pick.focus ? 'ДЕНЬ' : (pick.label || 'СЛЕДУЮЩИЙ УРОК'));
+    box.appendChild(h('div', { class: 'wprev-focus-top' },
+      h('span', { style: 'color:' + pal.accent + ';' }, lbl),
+      pick.tag ? h('span', { style: 'color:' + pal.muted + ';' }, pick.tag) : null));
+    if (!pick.hasData) {
+      box.appendChild(h('div', { class: 'wprev-focus-time', style: 'color:' + pal.accent + ';' }, '—'));
+      box.appendChild(h('div', { class: 'wprev-focus-title' }, 'Уроков нет'));
+      box.appendChild(h('div', { class: 'wprev-focus-sub', style: 'color:' + pal.muted + ';' }, 'Откройте Дневник, чтобы загрузить расписание'));
+      return box;
+    }
+    if (!pick.focus) {
+      box.appendChild(h('div', { class: 'wprev-focus-time', style: 'color:' + pal.accent + ';' }, '—'));
+      box.appendChild(h('div', { class: 'wprev-focus-title' }, 'Уроки закончились'));
+      box.appendChild(h('div', { class: 'wprev-focus-sub', style: 'color:' + pal.muted + ';' }, pick.dateLabel + ' · уроков: ' + pick.all.length));
+      return box;
+    }
+    var f = pick.focus;
+    var when = f.start ? f.start + (f.end ? '–' + f.end : '') : '—';
+    var sub = [];
+    if (f.num > 0) sub.push(f.num + ' урок');
+    if (f.room) sub.push('каб. ' + f.room);
+    if (state.myCls) sub.push(state.myCls);
+    box.appendChild(h('div', { class: 'wprev-focus-time', style: 'color:' + pal.accent + ';' }, when));
+    box.appendChild(h('div', { class: 'wprev-focus-title' }, f.subject || 'Урок'));
+    box.appendChild(h('div', { class: 'wprev-focus-sub', style: 'color:' + pal.muted + ';' }, sub.join(' · ')));
+    return box;
+  }
+  function widgetPreviewStrip(pick, pal) {
+    var box = h('div', { class: 'wprev wprev-strip', style: 'background:' + pal.bg + ';border-color:' + pal.border + ';color:' + pal.text + ';' });
+    var head = pick.hasData ? pick.dateLabel : 'Расписание не загружено';
+    if (pick.hasData && state.myCls) head += ' · ' + state.myCls;
+    box.appendChild(h('div', { class: 'wprev-strip-head' }, h('b', null, head)));
+    if (!pick.hasData || !pick.all.length) {
+      box.appendChild(h('div', { class: 'wprev-empty', style: 'color:' + pal.muted + ';' }, 'Уроков нет — откройте Дневник'));
+      return box;
+    }
+    var row = h('div', { class: 'wprev-strip-slots' });
+    pick.all.slice(0, 4).forEach(function (s) {
+      var on = s === pick.focus;
+      row.appendChild(h('div', { class: 'wprev-strip-slot', style: 'background:' + pal.slot + ';' },
+        h('span', { class: 'wprev-strip-subj', style: 'color:' + (on ? pal.accent : pal.text) + ';' }, s.subject || 'Урок'),
+        h('span', { class: 'wprev-strip-time', style: 'color:' + (on ? pal.accent : pal.muted) + ';' },
+          (s.num > 0 ? s.num + (s.start ? ' · ' + s.start : '') : (s.start || '')))));
+    });
+    box.appendChild(row);
     return box;
   }
 
@@ -1622,19 +1701,45 @@
           render();
         }
       }));
-    var curMin = +state.settings.lessonMinutes || 10;
-    var minOpts = [5, 10, 15, 20, 30, 45, 60];
-    if (minOpts.indexOf(curMin) < 0) minOpts.push(curMin);
-    minOpts.sort(function (a, b) { return a - b; });
-    lsnCard.appendChild(h('label', { class: 'setlabel' }, 'За сколько минут предупреждать о начале урока'));
-    lsnCard.appendChild(h('select', {
+    var curMin = Math.round(+state.settings.lessonMinutes) || 10;
+    if (curMin < 1) curMin = 10;
+    if (curMin > 1440) curMin = 1440;
+    var presetMins = [5, 10, 15, 20, 30, 45, 60];
+    var customInp;
+    var minSel = h('select', {
       onchange: function (e) {
-        state.settings.lessonMinutes = Math.max(1, +e.target.value || 10);
+        if (e.target.value === 'custom') {
+          if (customInp) { customInp.focus(); if (customInp.select) customInp.select(); }
+          return;
+        }
+        var v = Math.max(1, Math.min(1440, +e.target.value || 10));
+        state.settings.lessonMinutes = v;
+        if (customInp) customInp.value = String(v);
         save(); scheduleNotifications();
       }
-    }, minOpts.map(function (m) {
-      return h('option', { value: m, selected: m === curMin }, 'За ' + m + ' ' + minWord(m) + ' до урока');
-    })));
+    }, presetMins.map(function (m) {
+      return h('option', { value: String(m), selected: curMin === m }, 'За ' + m + ' ' + minWord(m) + ' до урока');
+    }).concat([
+      h('option', { value: 'custom', selected: presetMins.indexOf(curMin) < 0 }, 'Своё время…')
+    ]));
+    lsnCard.appendChild(h('label', { class: 'setlabel' }, 'За сколько минут предупреждать о начале урока'));
+    lsnCard.appendChild(minSel);
+    customInp = h('input', {
+      type: 'number', min: '1', max: '1440', step: '1', inputmode: 'numeric',
+      value: String(curMin), placeholder: 'например, 25',
+      'aria-label': 'Своё время напоминания в минутах',
+      onchange: function (e) {
+        var v = Math.round(+e.target.value);
+        if (!isFinite(v) || v < 1) v = 10;
+        if (v > 1440) v = 1440;
+        e.target.value = String(v);
+        state.settings.lessonMinutes = v;
+        if (minSel) minSel.value = presetMins.indexOf(v) >= 0 ? String(v) : 'custom';
+        save(); scheduleNotifications();
+      }
+    });
+    lsnCard.appendChild(h('label', { class: 'setlabel' }, 'Своё время, минут (1–1440)'));
+    lsnCard.appendChild(customInp);
     lsnCard.appendChild(h('p', { class: 'muted' }, state.myCls
       ? 'Напоминания считаются по урокам класса ' + state.myCls + ' на неделю вперёд. Скрытые уроки не учитываются.'
       : 'Сначала выберите свой класс в расписании (кнопка «Сделать … моим классом»).'));
@@ -1820,6 +1925,60 @@
         }),
       h('p', { class: 'muted' }, 'Номера уроков будут видны только текстом в строке времени.')));
     root.appendChild(h('div', { class: 'card' },
+      h('b', null, 'Кастомизация'),
+      h('p', { class: 'muted' }, 'Скин меняет всё оформление целиком: шрифты, рамки, тени и цвета. Акцент работает поверх скина и темы.'),
+      h('label', { class: 'setlabel' }, 'Стиль оформления'),
+      h('div', { class: 'skin-grid' }, SKINS.map(function (s) {
+        var curSkin = stg.skin || 'classic';
+        return h('button', {
+          type: 'button', class: 'theme-card skin-card' + (curSkin === s.id ? ' on' : ''),
+          'aria-label': 'Стиль ' + s.name,
+          onclick: function () {
+            if ((stg.skin || 'classic') === s.id) return;
+            withTransition(function () { stg.skin = s.id; save(); applyTheme(); render(); });
+          }
+        },
+          h('span', { class: 'skin-prev', style: 'background:' + s.bg + ';' },
+            h('span', { class: 'skin-prev-card', style: 'color:' + s.accent + '; border-color:' + s.accent + ';' }, 'Aa'),
+            h('span', { class: 'skin-prev-dot', style: 'background:' + s.card + '; border:2px solid ' + s.accent + ';' })),
+          h('span', { class: 'theme-name' }, s.name),
+          h('span', { class: 'theme-kind' }, s.hint));
+      })),
+      h('div', { class: 'setsep' }),
+      h('label', { class: 'setlabel' }, 'Акцентный цвет'),
+      h('div', { class: 'accent-row' }, ACCENTS.map(function (a) {
+        var curAcc = stg.accent || 'default';
+        return h('button', {
+          type: 'button', class: 'accent-sw' + (curAcc === a.id ? ' on' : ''),
+          title: a.name, 'aria-label': 'Акцент: ' + a.name,
+          style: a.color ? 'background:' + a.color + ';' : '',
+          onclick: function () {
+            if ((stg.accent || 'default') === a.id) return;
+            withTransition(function () { stg.accent = a.id; save(); applyTheme(); render(); });
+          }
+        });
+      })),
+      h('div', { class: 'setsep' }),
+      h('label', { class: 'setlabel' }, 'Скругление углов'),
+      h('div', { class: 'chips2' }, [['sharp', 'Острые'], ['normal', 'Обычные'], ['round', 'Круглые']].map(function (o) {
+        return h('button', {
+          type: 'button', class: 'pill' + ((stg.radius || 'normal') === o[0] ? ' on' : ''),
+          onclick: function () {
+            if ((stg.radius || 'normal') === o[0]) return;
+            withTransition(function () { stg.radius = o[0]; save(); applyTheme(); render(); });
+          }
+        }, o[1]);
+      })),
+      h('div', { class: 'setsep' }),
+      toggleRow('Компактные карточки', 'Меньше отступов — больше информации на экране',
+        !!stg.compact, function (e) {
+          stg.compact = e.target.checked; save(); applyTheme(); render();
+        }),
+      toggleRow('Плавные переходы', 'Анимации смены экранов и тем',
+        stg.animations !== false, function (e) {
+          stg.animations = e.target.checked; save(); applyTheme(); render();
+        })));
+    root.appendChild(h('div', { class: 'card' },
       h('b', null, 'Виджеты на рабочем столе'),
       h('p', { class: 'muted' }, 'Удерживайте палец на свободном месте рабочего стола → «Виджеты» → «Дневник» и выберите нужный размер. Ниже — предпросмотр с вашими данными и выбранной темой виджета.'),
       (function () {
@@ -1829,7 +1988,11 @@
           h('div', { class: 'wprev-cap' }, '4×1 — ближайший урок'),
           widgetPreviewShort(pick, pal),
           h('div', { class: 'wprev-cap' }, '4×2 — уроки дня'),
-          widgetPreviewTall(pick, pal));
+          widgetPreviewTall(pick, pal),
+          h('div', { class: 'wprev-cap' }, '2×2 — фокус (ближайший урок)'),
+          widgetPreviewFocus(pick, pal),
+          h('div', { class: 'wprev-cap' }, '4×1 — лента дня'),
+          widgetPreviewStrip(pick, pal));
       })(),
       h('p', { class: 'muted' }, 'Виджет обновляется из приложения при синхронизации и открывает дневник по нажатию.')));
 
