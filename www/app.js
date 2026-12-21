@@ -1483,10 +1483,30 @@
     { base: 'sgo.cit73.ru', name: 'Ульяновская область — sgo.cit73.ru' },
     { base: 'sgo.edu-74.ru', name: 'Челябинская область — sgo.edu-74.ru' },
     { base: 'sgo1.edu71.ru', name: 'Тульская область — sgo1.edu71.ru' },
+    { base: 'sgo.edu71.ru', name: 'Тульская область (доп.) — sgo.edu71.ru' },
     { base: 'sgo.tomedu.ru', name: 'Томская область — sgo.tomedu.ru' },
     { base: 'sgo.e-mordovia.ru', name: 'Республика Мордовия — sgo.e-mordovia.ru' },
     { base: 'region.zabedu.ru', name: 'Забайкальский край — region.zabedu.ru' },
-    { base: 'netschool-adm.edu22.info', name: 'Алтайский край — netschool-adm.edu22.info' },
+    { base: 'netschool.edu22.info', name: 'Алтайский край — netschool.edu22.info' },
+    { base: 'netschool-adm.edu22.info', name: 'Алтайский край (доп.) — netschool-adm.edu22.info' },
+    { base: 'sgo.prim-edu.ru', name: 'Приморский край — sgo.prim-edu.ru' },
+    { base: 'sgo.volganet.ru', name: 'Волгоградская область — sgo.volganet.ru' },
+    { base: 'edu.admoblkaluga.ru:444', name: 'Калужская область — edu.admoblkaluga.ru:444' },
+    { base: 'e-school.ryazan.gov.ru', name: 'Рязанская область — e-school.ryazan.gov.ru' },
+    { base: 'giseo.rkomi.ru', name: 'Республика Коми — giseo.rkomi.ru' },
+    { base: 'region.obramur.ru', name: 'Амурская область — region.obramur.ru' },
+    { base: 'net-school.cap.ru', name: 'Чувашская Республика — net-school.cap.ru' },
+    { base: 'spo.cap.ru', name: 'Чувашская Республика (СПО) — spo.cap.ru' },
+    { base: 'sgo.e-yakutia.ru', name: 'Республика Саха (Якутия) — sgo.e-yakutia.ru' },
+    { base: 'sgo.rso23.ru', name: 'Краснодарский край — sgo.rso23.ru' },
+    { base: 'asurso.ru', name: 'Самарская область (АСУ РСО) — asurso.ru' },
+    { base: 'spo.asurso.ru', name: 'Самарская область (СПО) — spo.asurso.ru' },
+    { base: 'deti-s.gounn.ru', name: 'Нижегородская область — deti-s.gounn.ru' },
+    { base: 'deti.obr03.ru', name: 'Республика Бурятия — deti.obr03.ru' },
+    { base: 'sgo.tvobr.ru', name: 'Тверская область — sgo.tvobr.ru' },
+    { base: 'netschool.eduportal44.ru', name: 'Костромская область — netschool.eduportal44.ru' },
+    { base: 'art-ed.ru', name: 'Свердловская область (Екатеринбург) — art-ed.ru' },
+    { base: 'college.obr.lenreg.ru', name: 'Ленинградская область (СПО) — college.obr.lenreg.ru' },
     { base: '__custom__', name: 'Другой адрес сайта…' }
   ];
   function sgoBaseHost(base) {
@@ -1518,13 +1538,45 @@
     function isCustom() { return regionSel.value === '__custom__'; }
     function curBase() { return isCustom() ? customBase.value.trim() : regionSel.value; }
     var school = saved.schoolId ? { id: saved.schoolId, shortName: saved.schoolName || '', name: saved.schoolName || '' } : null;
+    var schoolList = [];
     var search = h('input', { type: 'search', placeholder: 'Название школы, например «СШ № 35»' });
-    var results = h('div', { class: 'sgo-results' });
-    var schoolLabel = h('div', { class: 'muted' }, school ? 'Школа: ' + (saved.schoolName || 'сохранена') : 'Школа не выбрана');
+    var schoolLabel = h('div', { class: 'muted' }, 'Школа не выбрана');
+    var schoolSel = h('select', { class: 'sgo-school-select', 'aria-label': 'Выбор школы' });
+    function setSchoolOptions(list, selectedIdx) {
+      schoolList = list || [];
+      schoolSel.textContent = '';
+      if (!schoolList.length) {
+        schoolSel.appendChild(h('option', { value: '' }, 'Сначала найдите школу'));
+        schoolSel.disabled = true;
+        return;
+      }
+      schoolSel.disabled = false;
+      schoolSel.appendChild(h('option', { value: '' }, 'Выберите школу (' + schoolList.length + ')'));
+      schoolList.forEach(function (sch, i) {
+        schoolSel.appendChild(h('option', { value: String(i) }, sch.shortName || sch.name));
+      });
+      schoolSel.value = selectedIdx == null ? '' : String(selectedIdx);
+    }
+    function chooseSchool(idx) {
+      if (idx === '' || idx == null || !schoolList[+idx]) {
+        school = null;
+        schoolLabel.textContent = 'Школа не выбрана';
+        return;
+      }
+      school = schoolList[+idx];
+      schoolLabel.textContent = 'Выбрана школа: ' + (school.shortName || school.name);
+    }
     function resetSchool() {
       school = null;
-      results.textContent = '';
+      setSchoolOptions([]);
       schoolLabel.textContent = 'Школа не выбрана';
+    }
+    schoolSel.addEventListener('change', function () { chooseSchool(schoolSel.value); });
+    if (school) {
+      setSchoolOptions([school], 0);
+      schoolLabel.textContent = 'Выбрана школа: ' + (school.shortName || school.name);
+    } else {
+      setSchoolOptions([]);
     }
     function syncCustom() { customBase.style.display = isCustom() ? '' : 'none'; }
     regionSel.addEventListener('change', function () { syncCustom(); resetSchool(); });
@@ -1547,21 +1599,29 @@
         return;
       }
       status.className = 'msg'; status.textContent = 'Ищу школу…';
-      results.textContent = '';
-      school = null;
-      schoolLabel.textContent = 'Школа не выбрана';
+      resetSchool();
       SGO.searchSchools(q, curBase()).then(function (list) {
-        status.textContent = list.length ? 'Найдено школ: ' + list.length + '. Выберите свою.' : 'Ничего не найдено.';
-        list.slice(0, 20).forEach(function (sch) {
-          results.appendChild(btn(sch.shortName || sch.name, 'ghost', function () {
-            school = sch;
-            schoolLabel.textContent = 'Школа: ' + (sch.shortName || sch.name);
-          }));
-        });
+        if (!list.length) {
+          status.className = 'msg'; status.textContent = 'Ничего не найдено. Проверьте название или регион.';
+          return;
+        }
+        var shown = list.slice(0, 50);
+        setSchoolOptions(shown, null);
+        if (shown.length === 1) {
+          schoolSel.value = '0';
+          chooseSchool(0);
+          status.className = 'msg ok'; status.textContent = 'Найдена одна школа — она уже выбрана.';
+        } else {
+          status.className = 'msg';
+          status.textContent = 'Найдено школ: ' + list.length + (list.length > shown.length ? ' (показаны первые 50)' : '') + '. Выберите свою в списке.';
+        }
       }).catch(function (e) {
         status.className = 'msg err'; status.textContent = 'Ошибка поиска: ' + (e.message || e);
       });
     }
+    search.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+    });
     enter.addEventListener('click', function () {
       if (!school) {
         status.className = 'msg err'; status.textContent = 'Сначала найдите и выберите школу.';
@@ -1602,12 +1662,19 @@
       });
     });
     return h('div', { class: 'sgo-form' },
+      h('div', { class: 'sgo-help' },
+        h('b', null, 'Как войти в аккаунт'),
+        h('ol', null,
+          h('li', null, 'Выберите регион или сайт Сетевого Города.'),
+          h('li', null, 'Найдите школу по названию и выберите её в появившемся списке.'),
+          h('li', null, 'Введите логин и пароль от Сетевого Города — их выдают в школе (логин часто совпадает со СНИЛС).'),
+          h('li', null, 'Нажмите «Войти». Если данные не подходят, откройте сайт для входа и проверьте логин и пароль там.'))),
       h('label', { class: 'setlabel' }, 'Регион / сервер Сетевого Города'),
       regionSel,
       customBase,
       h('p', { class: 'muted' }, 'Если вашего региона нет в списке — выберите «Другой адрес сайта…» и укажите адрес из браузера, например https://sgo.edu-74.ru. Поиск школ и вход пойдут через выбранный сервер.'),
       h('div', { class: 'row' }, search, btn('Найти', 'ghost', doSearch)),
-      results,
+      schoolSel,
       schoolLabel,
       loginIn,
       passIn,
