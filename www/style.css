@@ -195,17 +195,17 @@
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
-:root.glass input,
+:root.glass input:not(.tg),
 :root.glass select,
 :root.glass textarea,
 :root.glass .diary-opt,
 :root.glass .theme-card {
   background: rgba(255, 255, 255, .28);
 }
-:root.glass[data-theme="dark"] input,
-:root.glass[data-theme="nightblue"] input,
-:root.glass[data-theme="graphite"] input,
-:root.glass[data-theme="vice"] input,
+:root.glass[data-theme="dark"] input:not(.tg),
+:root.glass[data-theme="nightblue"] input:not(.tg),
+:root.glass[data-theme="graphite"] input:not(.tg),
+:root.glass[data-theme="vice"] input:not(.tg),
 :root.glass[data-theme="dark"] select,
 :root.glass[data-theme="nightblue"] select,
 :root.glass[data-theme="graphite"] select,
@@ -223,6 +223,13 @@
 :root.glass[data-theme="graphite"] .theme-card,
 :root.glass[data-theme="vice"] .theme-card {
   background: rgba(20, 30, 56, .38);
+}
+/* тумблеры в стекле: тонкая обводка, чтобы состояние читалось на полупрозрачных карточках */
+:root.glass .tg {
+  border: 1px solid var(--muted);
+}
+:root.glass .tg:checked {
+  border-color: var(--accent);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
