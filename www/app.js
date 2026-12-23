@@ -195,7 +195,7 @@
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  var ui = { tab: 'schedule', date: isoDate(0), q: '', viewCls: '', flash: null, showPastHw: false, hwDate: isoDate(0), gradeFilter: { mode: 'all', date: '' }, settingsSub: null, customThemeForm: false };
+  var ui = { tab: 'schedule', date: isoDate(0), q: '', flash: null, showPastHw: false, hwDate: isoDate(0), gradeFilter: { mode: 'all', date: '' }, settingsSub: null, customThemeForm: false };
   var lastTab = '';
   (function () {
     var t = isoDate(0), ds = loadedDates();
@@ -414,9 +414,9 @@
   }
 
   // ---------- расписание ----------
-  function lessonCard(l, showCls) {
+  function lessonCard(l) {
     var room = roomFor(l);
-    var parts = [showCls ? l.cls : '', l.teacher, room ? 'каб. ' + room : ''].filter(Boolean).join(' · ');
+    var parts = [l.teacher, room ? 'каб. ' + room : ''].filter(Boolean).join(' · ');
     return h('div', { class: 'card lesson' + (isNow(l) ? ' now' : '') },
       h('div', { class: 'num' }, String(l.num)),
       h('div', { class: 'main' },
@@ -433,29 +433,12 @@
     }
     var cls = classes();
     if (state.myCls && cls.indexOf(state.myCls) < 0) { state.myCls = ''; save(); }
-    var cur = ui.viewCls && cls.indexOf(ui.viewCls) >= 0 ? ui.viewCls : state.myCls;
-
-    var opts = [];
-    if (!cur) opts.push(h('option', { value: '', selected: true }, '— выберите свой класс —'));
-    cls.forEach(function (c) { opts.push(h('option', { value: c, selected: c === cur }, c)); });
-    var sel = h('select', {
-      onchange: function (e) {
-        var v = e.target.value;
-        if (!state.myCls) { state.myCls = v; save(); }
-        ui.viewCls = v;
-        render();
-      }
-    }, opts);
-    root.appendChild(sel);
-    if (cur && cur !== state.myCls) {
-      root.appendChild(btn('Сделать ' + cur + ' моим классом', 'ghost', function () {
-        state.myCls = cur; ui.viewCls = ''; save(); scheduleNotifications(); render();
-      }));
-    }
+    var cur = state.myCls || (cls.length ? cls[0] : '');
     if (!cur) {
-      root.appendChild(h('p', { class: 'muted' }, 'Выберите свой класс. Он запомнится, а другие классы можно смотреть временно.'));
+      root.appendChild(h('p', { class: 'muted' }, 'В расписании нет уроков.'));
       return;
     }
+    if (!state.myCls) { state.myCls = cur; save(); }
 
     // переключатель дней
     function setDate(d) { ui.date = d; render(); }
@@ -478,7 +461,7 @@
     var dayList = lessonsOn(ui.date);
     var box = h('div');
     var search = h('input', {
-      type: 'search', placeholder: 'Поиск по школе: учитель, кабинет, предмет, класс',
+      type: 'search', placeholder: 'Поиск: предмет, учитель, кабинет',
       value: ui.q,
       oninput: function (e) { ui.q = e.target.value; fill(); }
     });
@@ -486,24 +469,20 @@
     function fill() {
       box.textContent = '';
       var q = ui.q.trim().toLowerCase();
-      var list;
+      var mine = dayList.filter(function (l) { return l.cls === cur; })
+        .sort(function (a, b) { return a.num - b.num; });
+      var list = mine.filter(function (l) { return !isLessonHidden(l); });
       if (q) {
-        list = dayList.filter(function (l) {
-          return [l.cls, l.subject, l.teacher, roomFor(l)].join(' ').toLowerCase().indexOf(q) >= 0;
-        }).sort(function (a, b) { return a.num - b.num || clsCmp(a.cls, b.cls); });
+        list = list.filter(function (l) {
+          return [l.subject, l.teacher, roomFor(l)].join(' ').toLowerCase().indexOf(q) >= 0;
+        });
         if (!list.length) box.appendChild(h('p', { class: 'muted' }, 'Ничего не найдено в этот день.'));
-        list.forEach(function (l) { box.appendChild(lessonCard(l, true)); });
-      } else {
-        var mine = dayList.filter(function (l) { return l.cls === cur; })
-          .sort(function (a, b) { return a.num - b.num; });
-        list = mine.filter(function (l) { return !isLessonHidden(l); });
-        if (!list.length) {
-          box.appendChild(h('p', { class: 'muted' }, dayList.length
-            ? 'У класса ' + cur + ' в этот день уроков нет.'
-            : 'Расписание на этот день не загружено (вкладка «Ещё»).'));
-        }
-        list.forEach(function (l) { box.appendChild(lessonCard(l, false)); });
+      } else if (!list.length) {
+        box.appendChild(h('p', { class: 'muted' }, dayList.length
+          ? 'На этот день уроков нет.'
+          : 'Расписание на этот день не загружено (вкладка «Ещё»).'));
       }
+      list.forEach(function (l) { box.appendChild(lessonCard(l)); });
     }
 
     root.appendChild(search);
@@ -1866,8 +1845,8 @@
     lsnCard.appendChild(h('label', { class: 'setlabel' }, 'Своё время, минут (1–1440)'));
     lsnCard.appendChild(customInp);
     lsnCard.appendChild(h('p', { class: 'muted' }, state.myCls
-      ? 'Напоминания считаются по урокам класса ' + state.myCls + ' на неделю вперёд. Скрытые уроки не учитываются.'
-      : 'Сначала выберите свой класс в расписании (кнопка «Сделать … моим классом»).'));
+      ? 'Напоминания считаются по урокам вашего класса на неделю вперёд. Скрытые уроки не учитываются.'
+      : 'Сначала загрузите расписание в разделе «Ещё».'));
     root.appendChild(lsnCard);
 
     // Скрытие уроков (по предмету, во всех днях)
@@ -1876,7 +1855,7 @@
     var skCard = h('div', { class: 'card' });
     skCard.appendChild(h('p', { class: 'muted' }, mySubs.length
       ? 'Отметьте уроки, которые нужно скрыть. Выбранный урок скроется из расписания, напоминаний и виджета во всех днях.'
-      : 'Сначала выберите свой класс в расписании (кнопка «Сделать … моим классом»). Тогда здесь появится список уроков.'));
+      : 'Расписание ещё не загружено. Подключите дневник в разделе «Ещё».'));
     mySubs.forEach(function (s) {
       var id = 'sk_' + uid();
       skCard.appendChild(h('div', { class: 'row tg-row' },
