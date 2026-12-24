@@ -64,9 +64,9 @@ jobs:
           python3 - <<'PY'
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p, encoding='utf-8').read()
-          add = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n'
-          if 'android.permission.POST_NOTIFICATIONS' not in s:
-              s = s.replace('<application', add + '    <application', 1)
+          for perm in ('POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM', 'USE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED', 'VIBRATE', 'WAKE_LOCK'):
+              if ('android.permission.' + perm) not in s:
+                  s = s.replace('<application', '    <uses-permission android:name="android.permission.' + perm + '" />\n    <application', 1)
           receivers = (
               '        <receiver android:name="com.ediary.mafla_17.DiaryWidgetProvider" android:exported="true" '
               'android:label="@string/widget_short_label">\n'
