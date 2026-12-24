@@ -15,6 +15,7 @@
   var NOTIF_SCHED = 7303;
   var NOTIF_LESSON = 7400;
   var NOTIF_LESSON_MAX = 99;
+  var NOTIF_CHANNEL = 'reminders';
   function defaultSettings() {
     return {
       hideCircles: false, notifications: false,
@@ -786,8 +787,19 @@
       if (p && p.display === 'granted') return p;
       return LN.requestPermissions();
     }).then(function (p) {
-      cb(!!(p && p.display === 'granted'),
-        p && p.display === 'granted' ? '' : 'Разрешите уведомления в настройках телефона');
+      if (!(p && p.display === 'granted')) {
+        cb(false, 'Разрешите уведомления в настройках телефона');
+        return;
+      }
+      if (!LN.checkExactNotificationSetting) { cb(true, ''); return; }
+      Promise.resolve().then(function () {
+        return LN.checkExactNotificationSetting();
+      }).then(function (st) {
+        if (st && st.exact_alarm !== 'granted' && LN.changeExactNotificationSetting) {
+          try { Promise.resolve(LN.changeExactNotificationSetting()).catch(function () {}); } catch (e) { /* пусто */ }
+        }
+        cb(true, '');
+      }).catch(function () { cb(true, ''); });
     }).catch(function (e) { cb(false, e.message || String(e)); });
   }
   function cancelNotifications() {
@@ -847,6 +859,7 @@
         var when = 'через ' + mins + ' ' + minWord(mins);
         items.push({
           id: NOTIF_LESSON + items.length,
+          channelId: NOTIF_CHANNEL,
           title: 'Скоро урок: ' + l.subject,
           body: l.num + ' урок · ' + b.start + '–' + b.end + room + ' · ' + when,
           largeBody: l.subject + '\n' + l.num + ' урок, ' + b.start + '–' + b.end + room + '\nНачало ' + when,
@@ -882,6 +895,7 @@
           var hwText = String(t.text || '').slice(0, 120) || 'Домашнее задание';
           items.push({
             id: NOTIF_HW + i,
+            channelId: NOTIF_CHANNEL,
             title: t.subject || 'Без предмета',
             body: hwText,
             largeBody: hwText,
@@ -897,6 +911,7 @@
         var text = tl.slice(0, 8).map(function (l) { var rm = roomFor(l); return l.num + '. ' + l.subject + (rm ? ' (' + rm + ')' : ''); }).join('\n');
         items.push({
           id: NOTIF_SCHED,
+          channelId: NOTIF_CHANNEL,
           title: 'Расписание на завтра — ' + fmtLong(tomorrow),
           body: text,
           largeBody: text,
@@ -923,6 +938,7 @@
       var gl = newG.slice(0, 6).map(function (g) { return g.subject + ': ' + g.value; }).join('\n');
       items.push({
         id: NOTIF_GRADES,
+        channelId: NOTIF_CHANNEL,
         title: 'Новые оценки: ' + newG.length,
         body: gl,
         largeBody: gl,
@@ -937,6 +953,7 @@
         var hwText = String(t.text || '').slice(0, 120) || 'Домашнее задание';
         items.push({
           id: NOTIF_HW + 100 + i,
+          channelId: NOTIF_CHANNEL,
           title: t.subject || 'Без предмета',
           body: hwText,
           largeBody: hwText,
@@ -2148,11 +2165,30 @@
     schedule: viewSchedule, grades: viewGrades, homework: viewHomework,
     settings: viewSettings
   };
+  var prevTab = 'schedule';
   function go(tab) {
     if (!VIEWS[tab]) tab = 'schedule';
+    if (ui.tab !== tab && ui.tab !== 'settings') prevTab = ui.tab;
     if (tab !== 'settings') ui.settingsSub = null;
     ui.tab = tab; render();
   }
+  window.__handleBack = function () {
+    if (!state.onboarded) return false;
+    if (ui.settingsSub) {
+      ui.settingsSub = null; render(); return true;
+    }
+    if (ui.tab === 'settings') {
+      var dest = (prevTab && prevTab !== 'settings' && VIEWS[prevTab]) ? prevTab : 'schedule';
+      ui.tab = dest; render(); return true;
+    }
+    if (ui.tab !== 'schedule') {
+      ui.tab = 'schedule'; render(); return true;
+    }
+    if (ui.date !== isoDate(0)) {
+      ui.date = isoDate(0); render(); return true;
+    }
+    return false;
+  };
   var tabBtns = document.querySelectorAll('#tabs button');
   function render() {
     var root = document.getElementById('view');
