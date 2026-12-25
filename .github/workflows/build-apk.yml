@@ -29,7 +29,7 @@ jobs:
       - name: Install widget sources
         run: |
           mkdir -p android/app/src/main/java/com/ediary/mafla_17
-          cp native/MainActivity.java native/DiaryWidgetPlugin.java native/DiaryWidgetProvider.java native/DiaryWidgetTallProvider.java native/DiaryWidgetFocusProvider.java native/DiaryWidgetStripProvider.java android/app/src/main/java/com/ediary/mafla_17/
+          cp native/MainActivity.java native/DiaryWidgetPlugin.java native/LessonStatus.java native/LessonStatusReceiver.java native/DiaryWidgetProvider.java native/DiaryWidgetTallProvider.java native/DiaryWidgetFocusProvider.java native/DiaryWidgetStripProvider.java android/app/src/main/java/com/ediary/mafla_17/
           sed -i 's/package com.ediary.app;/package com.ediary.mafla_17;/' android/app/src/main/java/com/ediary/mafla_17/*.java
           sed -i 's/Откройте Дневник/Откройте Мой дневник/g; s/откройте Дневник/откройте Мой дневник/g; s/"ДНЕВНИК"/"МОЙ ДНЕВНИК"/g' android/app/src/main/java/com/ediary/mafla_17/DiaryWidgetProvider.java
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/drawable android/app/src/main/res/xml android/app/src/main/res/values
@@ -99,6 +99,16 @@ jobs:
           )
           if 'DiaryWidgetProvider' not in s:
               s = s.replace('</application>', receivers + '    </application>', 1)
+          lesson_receiver = (
+              '        <receiver android:name="com.ediary.mafla_17.LessonStatusReceiver" android:exported="false">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="com.ediary.mafla_17.LESSON_STATUS_TICK" />\n'
+              '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+              '            </intent-filter>\n'
+              '        </receiver>\n'
+          )
+          if 'LessonStatusReceiver' not in s:
+              s = s.replace('</application>', lesson_receiver + '    </application>', 1)
           open(p, 'w', encoding='utf-8').write(s)
           print(s)
           PY
@@ -120,8 +130,8 @@ jobs:
                          "    }\n")
               s = s.replace('android {\n', 'android {\n' + signing, 1)
               s = s.replace('buildTypes {\n', "buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n", 1)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 14', s, count=1)
-          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.1.1-fix"', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 15', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.2.0"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY
 
