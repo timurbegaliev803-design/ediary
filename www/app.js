@@ -13,6 +13,9 @@
   var NOTIF_GRADES = 7301;
   var NOTIF_HW = 7302;
   var NOTIF_SCHED = 7303;
+  var NOTIF_SCHED_CATCHUP = 7312;
+  var NOTIF_HW_CATCHUP = 7320;
+  var NOTIF_FRESH = 7350;
   var NOTIF_LESSON = 7400;
   var NOTIF_LESSON_MAX = 99;
   var NOTIF_CHANNEL = 'reminders';
@@ -24,6 +27,7 @@
       widgetTheme: 'app',
       lessonReminders: false, lessonMinutes: 10,
       hwReminderTime: '16:00',
+      lessonStatus: false,
       hiddenSubjects: []
     };
   }
@@ -120,6 +124,7 @@
       sgoCreds: null, onboarded: false, diary: 'sgo',
       customThemes: [],
       seen: { grades: [], hw: [] },
+      notifDone: { hw: '', sched: '' },
       settings: defaultSettings()
     };
   }
@@ -802,21 +807,48 @@
       }).catch(function () { cb(true, ''); });
     }).catch(function (e) { cb(false, e.message || String(e)); });
   }
-  function cancelNotifications() {
+  function cancelNotifications(all) {
     if (!LN) return;
     var ids = [{ id: NOTIF_GRADES }, { id: NOTIF_SCHED }];
-    for (var i = 0; i <= NOTIF_LESSON_MAX + 20; i++) ids.push({ id: NOTIF_LESSON + i });
+    for (var i = 0; i <= NOTIF_LESSON_MAX; i++) ids.push({ id: NOTIF_LESSON + i });
     for (var j = 0; j < 10; j++) ids.push({ id: NOTIF_HW + j });
-    for (var k = 0; k < 10; k++) ids.push({ id: NOTIF_HW + 100 + k });
+    // старые id из версии 1.1.1-fix тоже очищаем
+    for (var old = 0; old < 10; old++) ids.push({ id: NOTIF_HW + 100 + old });
+    for (var k = 0; k < 10; k++) ids.push({ id: NOTIF_FRESH + k });
+    if (all) {
+      ids.push({ id: NOTIF_SCHED_CATCHUP });
+      for (var c = 0; c < 10; c++) ids.push({ id: NOTIF_HW_CATCHUP + c });
+    }
     Promise.resolve().then(function () {
       return LN.cancel({ notifications: ids });
     }).catch(function () { /* пусто */ });
   }
-  function nextAt(dayIso, hh, mm) {
-    var at = new Date(dayIso + 'T' + (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ':00');
-    var now = new Date();
-    while (at <= now) at = new Date(at.getTime() + 86400000);
-    return at;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function atTime(dayIso, hh, mm) {
+    return new Date(dayIso + 'T' + pad2(hh) + ':' + pad2(mm) + ':00');
+  }
+  function dateIsoOf(d) {
+    var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+    return z.toISOString().slice(0, 10);
+  }
+  function lessonAtDate(date) {
+    var iso = dateIsoOf(date);
+    var m = date.getHours() * 60 + date.getMinutes();
+    var list = lessonsOn(iso).filter(function (l) { return !state.myCls || l.cls === state.myCls; });
+    for (var i = 0; i < list.length; i++) {
+      var b = bellRange(list[i].num);
+      if (b && m >= b.startMin && m < b.endMin) return { lesson: list[i], bell: b };
+    }
+    return null;
+  }
+  function avoidLesson(date) {
+    var out = new Date(date.getTime());
+    for (var guard = 0; guard < 12; guard++) {
+      var hit = lessonAtDate(out);
+      if (!hit) break;
+      out = new Date(out.getFullYear(), out.getMonth(), out.getDate(), 0, hit.bell.endMin + 1, 0, 0);
+    }
+    return out;
   }
   function myClassLessons(dayIso) {
     var key = 'mcl:' + dayIso;
@@ -854,6 +886,8 @@
         var at = new Date(day + 'T00:00:00');
         at.setMinutes(b.startMin - mins);
         if (at <= now) continue;
+        at = avoidLesson(at);
+        if (at <= now) continue;
         var rm = roomFor(l);
         var room = rm ? ' · каб. ' + rm : '';
         var when = 'через ' + mins + ' ' + minWord(mins);
@@ -881,41 +915,73 @@
     cancelNotifications();
     var needGeneral = state.settings.notifications;
     var needLesson = state.settings.lessonReminders;
-    if (!needGeneral && !needLesson) return;
+    if (!needGeneral && !needLesson) { cancelNotifications(true); return; }
     var items = [];
+    var now = new Date();
     var today = isoDate(0);
+    if (!state.notifDone || typeof state.notifDone !== 'object') state.notifDone = { hw: '', sched: '' };
     if (needGeneral) {
       var pending = state.homework.filter(function (t) { return !t.done && hwIsUpcoming(t); });
       var dueSoon = pending.filter(function (t) { return (t.due || t.date) <= addDays(today, 1); });
       if (dueSoon.length) {
         var hwTime = hwReminderTime();
         var hhmm = hwTime.split(':');
-        var hwAt = nextAt(today, +hhmm[0], +hhmm[1]);
+        var target = atTime(today, +hhmm[0], +hhmm[1]);
+        var hwAt, hwIds = NOTIF_HW, stagger = false;
+        if (target > now) {
+          hwAt = avoidLesson(target);
+          stagger = hwAt.getTime() !== target.getTime();
+        } else if (state.notifDone.hw !== today) {
+          // догоняем пропущенное напоминание: оно придёт с небольшой задержкой
+          state.notifDone.hw = today; save();
+          hwAt = avoidLesson(new Date(now.getTime() + 3000));
+          if (hwAt.getTime() <= now.getTime()) hwAt = new Date(now.getTime() + 3000);
+          hwIds = NOTIF_HW_CATCHUP;
+          stagger = true;
+        } else {
+          hwAt = avoidLesson(atTime(addDays(today, 1), +hhmm[0], +hhmm[1]));
+          stagger = false;
+        }
         dueSoon.slice(0, 5).forEach(function (t, i) {
+          var at = new Date(hwAt.getTime() + (stagger ? i * 60000 : 0));
           var hwText = String(t.text || '').slice(0, 120) || 'Домашнее задание';
           items.push({
-            id: NOTIF_HW + i,
+            id: hwIds + i,
             channelId: NOTIF_CHANNEL,
             title: t.subject || 'Без предмета',
             body: hwText,
             largeBody: hwText,
-            schedule: { at: hwAt, allowWhileIdle: true },
+            schedule: { at: at, allowWhileIdle: true },
             autoCancel: true,
             extra: { tab: 'homework' }
           });
         });
       }
       var tomorrow = addDays(today, 1);
-      var tl = myClassLessons(tomorrow);
+      var schedTarget = atTime(today, 19, 0);
+      var schedAt, schedId = NOTIF_SCHED, schedFireDay = today;
+      if (schedTarget > now) {
+        schedAt = avoidLesson(schedTarget);
+      } else if (state.notifDone.sched !== today) {
+        state.notifDone.sched = today; save();
+        schedAt = avoidLesson(new Date(now.getTime() + 3000));
+        if (schedAt.getTime() <= now.getTime()) schedAt = new Date(now.getTime() + 3000);
+        schedId = NOTIF_SCHED_CATCHUP;
+      } else {
+        schedAt = avoidLesson(atTime(tomorrow, 19, 0));
+        schedFireDay = tomorrow;
+      }
+      var schedNext = addDays(schedFireDay, 1);
+      var tl = myClassLessons(schedNext);
       if (tl.length) {
         var text = tl.slice(0, 8).map(function (l) { var rm = roomFor(l); return l.num + '. ' + l.subject + (rm ? ' (' + rm + ')' : ''); }).join('\n');
         items.push({
-          id: NOTIF_SCHED,
+          id: schedId,
           channelId: NOTIF_CHANNEL,
-          title: 'Расписание на завтра — ' + fmtLong(tomorrow),
+          title: 'Расписание на завтра — ' + fmtLong(schedNext),
           body: text,
           largeBody: text,
-          schedule: { at: nextAt(today, 19, 0), allowWhileIdle: true },
+          schedule: { at: schedAt, allowWhileIdle: true },
           autoCancel: true,
           extra: { tab: 'schedule' }
         });
@@ -931,6 +997,10 @@
   function notifyFresh(grades, hw) {
     if (!LN || !state.settings.notifications) return;
     var items = [];
+    var now = new Date();
+    var base = avoidLesson(new Date(now.getTime() + 3000));
+    var delayed = base.getTime() > now.getTime() + 4000;
+    var slot = 0;
     var seenG = state.seen.grades, seenH = state.seen.hw;
     var newG = grades.filter(function (g) { return seenG.indexOf(g.id) < 0 && g.value > 0; });
     var newH = hw.filter(function (t) { return seenH.indexOf(t.id) < 0; });
@@ -942,7 +1012,7 @@
         title: 'Новые оценки: ' + newG.length,
         body: gl,
         largeBody: gl,
-        schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+        schedule: { at: new Date(base.getTime() + (delayed ? slot++ * 60000 : 0)), allowWhileIdle: true },
         autoCancel: true,
         extra: { tab: 'grades' }
       });
@@ -952,12 +1022,12 @@
       newH.slice(0, 5).forEach(function (t, i) {
         var hwText = String(t.text || '').slice(0, 120) || 'Домашнее задание';
         items.push({
-          id: NOTIF_HW + 100 + i,
+          id: NOTIF_FRESH + i,
           channelId: NOTIF_CHANNEL,
           title: t.subject || 'Без предмета',
           body: hwText,
           largeBody: hwText,
-          schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+          schedule: { at: new Date(base.getTime() + (delayed ? slot++ * 60000 : 0)), allowWhileIdle: true },
           autoCancel: true,
           extra: { tab: 'homework' }
         });
@@ -983,6 +1053,12 @@
     return null;
   }
   var WB = widgetPlugin();
+  function syncLessonStatus() {
+    if (!WB || typeof WB.setLessonStatus !== 'function') return;
+    try {
+      Promise.resolve(WB.setLessonStatus({ enabled: !!state.settings.lessonStatus })).catch(function () { /* пусто */ });
+    } catch (e) { /* пусто */ }
+  }
   function widgetPayload() {
     var days = {};
     for (var d = 0; d <= 6; d++) {
@@ -1006,6 +1082,7 @@
     widgetTimer = setTimeout(function () {
       try {
         Promise.resolve(WB.update({ payload: JSON.stringify(widgetPayload()) })).catch(function () { /* пусто */ });
+        syncLessonStatus();
       } catch (e) { /* пусто */ }
     }, 250);
   }
@@ -1988,6 +2065,27 @@
       }
     }));
     ntf.appendChild(h('p', { class: 'muted' }, 'Во сколько присылать напоминание о домашних заданиях.'));
+    ntf.appendChild(toggleRow('Постоянное уведомление об уроке',
+      'Беззвучно показывает, какой урок идёт и сколько минут осталось',
+      state.settings.lessonStatus, function (e) {
+        var on = e.target.checked;
+        if (on) {
+          requestNotifPermission(function (ok, err) {
+            if (!ok) {
+              state.settings.lessonStatus = false; save();
+              ui.settingsMsg = { cls: 'err', text: err || 'Нет разрешения на уведомления' };
+              render(); return;
+            }
+            state.settings.lessonStatus = true; save();
+            syncLessonStatus();
+            ui.settingsMsg = { cls: 'ok', text: 'Уведомление об уроке включено' };
+            render();
+          });
+        } else {
+          state.settings.lessonStatus = false; save(); syncLessonStatus(); render();
+        }
+      }));
+    ntf.appendChild(h('p', { class: 'muted' }, 'Напоминание видно только во время урока. Требуются разрешения на уведомления.'));
     root.appendChild(ntf);
 
     // Внешний вид
