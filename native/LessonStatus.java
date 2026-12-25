@@ -135,7 +135,6 @@ public final class LessonStatus {
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_STATUS)
                 .setPriority(Notification.PRIORITY_LOW);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b.setSilent(true);
         nm.notify(NOTIF_ID, b.build());
 
         long when;
