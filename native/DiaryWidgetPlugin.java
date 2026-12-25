@@ -28,6 +28,22 @@ public class DiaryWidgetPlugin extends Plugin {
             DiaryWidgetProvider.refreshAll(ctx);
         } catch (Exception ignored) {
         }
+        try {
+            LessonStatus.refresh(ctx);
+        } catch (Exception ignored) {
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setLessonStatus(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        try {
+            LessonStatus.setEnabled(getContext(), enabled);
+        } catch (Exception e) {
+            call.reject("lesson status error");
+            return;
+        }
         call.resolve();
     }
 }
