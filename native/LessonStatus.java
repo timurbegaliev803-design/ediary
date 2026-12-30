@@ -55,7 +55,7 @@ public final class LessonStatus {
         JSONObject root = DiaryWidgetProvider.loadRoot(ctx);
         JSONObject active = null;
         long nextStart = Long.MAX_VALUE;
-        long activeEnd = Long.MAX_VALUE;
+        long activeEnd = 0;
         String cls = root != null ? root.optString("cls", "") : "";
         JSONObject days = root != null ? root.optJSONObject("days") : null;
         if (days != null) {
