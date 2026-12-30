@@ -97,27 +97,30 @@ public final class LessonStatus {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        String title, text;
-        if (active != null) {
-            int left = (int) Math.ceil((activeEnd - now) / 60000.0);
-            if (left < 0) left = 0;
-            String subj = active.optString("subject", "");
-            if (subj.isEmpty()) subj = "Урок";
-            int num = active.optInt("num", 0);
-            String room = active.optString("room", "");
-            title = subj + (num > 0 ? " · " + num + " урок" : "");
-            StringBuilder sb = new StringBuilder();
-            sb.append("Осталось ").append(left).append(" ").append(minWord(left));
-            String end = active.optString("end", "");
-            if (!end.isEmpty()) sb.append(" · до ").append(end);
-            if (!room.isEmpty()) sb.append(" · каб. ").append(room);
-            text = sb.toString();
-        } else {
-            title = "Сейчас урока нет";
-            text = nextStart < Long.MAX_VALUE
-                    ? "Следующий урок в " + new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(nextStart))
-                    : "Расписание на сегодня закончилось";
+        if (active == null) {
+            cancelNotification(ctx);
+            if (nextStart < Long.MAX_VALUE) {
+                // уведомление появится только к началу следующего урока
+                scheduleAlarm(ctx, nextStart);
+            } else {
+                cancelAlarm(ctx);
+            }
+            return;
         }
+
+        int left = (int) Math.ceil((activeEnd - now) / 60000.0);
+        if (left < 0) left = 0;
+        String subj = active.optString("subject", "");
+        if (subj.isEmpty()) subj = "Урок";
+        int num = active.optInt("num", 0);
+        String room = active.optString("room", "");
+        String title = subj + (num > 0 ? " · " + num + " урок" : "");
+        StringBuilder sb = new StringBuilder();
+        sb.append("Осталось ").append(left).append(" ").append(minWord(left));
+        String endTime = active.optString("end", "");
+        if (!endTime.isEmpty()) sb.append(" · до ").append(endTime);
+        if (!room.isEmpty()) sb.append(" · каб. ").append(room);
+        String text = sb.toString();
 
         Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -137,18 +140,10 @@ public final class LessonStatus {
                 .setPriority(Notification.PRIORITY_LOW);
         nm.notify(NOTIF_ID, b.build());
 
-        long when;
-        if (active != null) {
-            // пока идёт урок — обновляем каждую минуту, чтобы менялся остаток
-            nextStart = now + 60000;
-            when = nextStart;
-        } else if (nextStart < Long.MAX_VALUE) {
-            when = nextStart;
-        } else {
-            cancelAlarm(ctx);
-            return;
-        }
-        scheduleAlarm(ctx, when);
+        // обновляем на границе минуты, а сразу после окончания урока скрываем
+        long nextTick = (now / 60000 + 1) * 60000;
+        if (activeEnd > 0 && activeEnd + 1000 < nextTick) nextTick = activeEnd + 1000;
+        scheduleAlarm(ctx, nextTick);
     }
 
     private static String minWord(int m) {
