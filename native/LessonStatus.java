@@ -53,11 +53,15 @@ public final class LessonStatus {
         int nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
 
         JSONObject root = DiaryWidgetProvider.loadRoot(ctx);
-        JSONObject active = null;
-        long nextStart = Long.MAX_VALUE;
-        long activeEnd = 0;
-        String cls = root != null ? root.optString("cls", "") : "";
         JSONObject days = root != null ? root.optJSONObject("days") : null;
+        long dayFirstStart = Long.MAX_VALUE;
+        long dayLastEnd = 0;
+        long activeEnd = 0;
+        long nextLessonStart = Long.MAX_VALUE;
+        long nextWindowStart = Long.MAX_VALUE;
+        JSONObject active = null;
+        JSONObject firstLesson = null;
+        JSONObject nextLesson = null;
         if (days != null) {
             SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
             for (int d = 0; d < 8; d++) {
@@ -84,11 +88,24 @@ public final class LessonStatus {
                     endCal.set(Calendar.MILLISECOND, 0);
                     long st = startCal.getTimeInMillis();
                     long en = endCal.getTimeInMillis();
-                    if (d == 0 && nowMin >= sm && nowMin < em) {
-                        active = s;
-                        activeEnd = Math.max(activeEnd, en);
-                    } else if (st > now) {
-                        if (st < nextStart) nextStart = st;
+                    if (d == 0) {
+                        if (st < dayFirstStart) {
+                            dayFirstStart = st;
+                            firstLesson = s;
+                        }
+                        if (en > dayLastEnd) dayLastEnd = en;
+                        if (nowMin >= sm && nowMin < em) {
+                            active = s;
+                            if (en > activeEnd) activeEnd = en;
+                        } else if (st > now) {
+                            if (st < nextLessonStart) {
+                                nextLessonStart = st;
+                                nextLesson = s;
+                            }
+                        }
+                    } else {
+                        long win = st - 15 * 60000L;
+                        if (win < nextWindowStart) nextWindowStart = win;
                     }
                 }
             }
@@ -97,30 +114,68 @@ public final class LessonStatus {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        if (active == null) {
+        long windowStart = dayFirstStart == Long.MAX_VALUE ? Long.MAX_VALUE : dayFirstStart - 15 * 60000L;
+        boolean inWindow = dayFirstStart < Long.MAX_VALUE && now >= windowStart && now < dayLastEnd;
+        if (!inWindow) {
             cancelNotification(ctx);
-            if (nextStart < Long.MAX_VALUE) {
-                // уведомление появится только к началу следующего урока
-                scheduleAlarm(ctx, nextStart);
-            } else {
-                cancelAlarm(ctx);
+            long when = Long.MAX_VALUE;
+            if (dayFirstStart < Long.MAX_VALUE && now < windowStart) {
+                when = windowStart;
+            } else if (nextWindowStart < Long.MAX_VALUE) {
+                when = nextWindowStart;
             }
+            if (when > now) scheduleAlarm(ctx, when); else cancelAlarm(ctx);
             return;
         }
 
-        int left = (int) Math.ceil((activeEnd - now) / 60000.0);
-        if (left < 0) left = 0;
-        String subj = active.optString("subject", "");
-        if (subj.isEmpty()) subj = "Урок";
-        int num = active.optInt("num", 0);
-        String room = active.optString("room", "");
-        String title = subj + (num > 0 ? " · " + num + " урок" : "");
-        StringBuilder sb = new StringBuilder();
-        sb.append("Осталось ").append(left).append(" ").append(minWord(left));
-        String endTime = active.optString("end", "");
-        if (!endTime.isEmpty()) sb.append(" · до ").append(endTime);
-        if (!room.isEmpty()) sb.append(" · каб. ").append(room);
-        String text = sb.toString();
+        String title, text;
+        if (active != null) {
+            int left = (int) Math.ceil((activeEnd - now) / 60000.0);
+            if (left < 0) left = 0;
+            String subj = active.optString("subject", "");
+            if (subj.isEmpty()) subj = "Урок";
+            int num = active.optInt("num", 0);
+            String room = active.optString("room", "");
+            title = subj + (num > 0 ? " · " + num + " урок" : "");
+            StringBuilder sb = new StringBuilder();
+            sb.append("Осталось ").append(left).append(" ").append(minWord(left));
+            String end = active.optString("end", "");
+            if (!end.isEmpty()) sb.append(" · до ").append(end);
+            if (!room.isEmpty()) sb.append(" · каб. ").append(room);
+            text = sb.toString();
+        } else if (now < dayFirstStart && firstLesson != null) {
+            int left = (int) Math.ceil((dayFirstStart - now) / 60000.0);
+            if (left < 0) left = 0;
+            title = "Скоро первый урок";
+            StringBuilder sb = new StringBuilder();
+            int fnum = firstLesson.optInt("num", 0);
+            sb.append(fnum > 0 ? fnum + " урок" : "Первый урок");
+            String fsubj = firstLesson.optString("subject", "");
+            if (!fsubj.isEmpty()) sb.append(" · ").append(fsubj);
+            String fstart = firstLesson.optString("start", "");
+            if (!fstart.isEmpty()) sb.append(" · в ").append(fstart);
+            String froom = firstLesson.optString("room", "");
+            if (!froom.isEmpty()) sb.append(" · каб. ").append(froom);
+            sb.append(" · через ").append(left).append(" ").append(minWord(left));
+            text = sb.toString();
+        } else {
+            title = "Перемена";
+            if (nextLesson != null && nextLessonStart < Long.MAX_VALUE) {
+                int left = (int) Math.ceil((nextLessonStart - now) / 60000.0);
+                if (left < 0) left = 0;
+                StringBuilder sb = new StringBuilder();
+                String nsubj = nextLesson.optString("subject", "");
+                sb.append(nsubj.isEmpty() ? "Следующий урок" : "Следующий: " + nsubj);
+                String ntime = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(nextLessonStart));
+                sb.append(" · в ").append(ntime);
+                String nroom = nextLesson.optString("room", "");
+                if (!nroom.isEmpty()) sb.append(" · каб. ").append(nroom);
+                sb.append(" · через ").append(left).append(" ").append(minWord(left));
+                text = sb.toString();
+            } else {
+                text = "Следующий урок скоро";
+            }
+        }
 
         Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -140,9 +195,13 @@ public final class LessonStatus {
                 .setPriority(Notification.PRIORITY_LOW);
         nm.notify(NOTIF_ID, b.build());
 
-        // обновляем на границе минуты, а сразу после окончания урока скрываем
+        // обновляем на границе минуты, начале следующего урока и после последнего урока
         long nextTick = (now / 60000 + 1) * 60000;
-        if (activeEnd > 0 && activeEnd + 1000 < nextTick) nextTick = activeEnd + 1000;
+        if (now < dayFirstStart) nextTick = Math.min(nextTick, dayFirstStart);
+        if (active == null && nextLessonStart < Long.MAX_VALUE) nextTick = Math.min(nextTick, nextLessonStart);
+        if (activeEnd > 0) nextTick = Math.min(nextTick, activeEnd + 1000);
+        nextTick = Math.min(nextTick, dayLastEnd + 1000);
+        if (nextTick <= now) nextTick = now + 60000;
         scheduleAlarm(ctx, nextTick);
     }
 
